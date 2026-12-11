@@ -1,0 +1,2616 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ПОБЕГ ОТ ВАРИСА: MANTO STEALTH</title>
+    <!-- Telegram Mini App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700;900&family=Inter:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none !important;
+            -webkit-user-select: none !important;
+            -webkit-touch-callout: none !important;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: auto;
+            min-height: 100%;
+            overflow-x: hidden;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+            background: #07090e;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+        }
+        body.in-game {
+            overflow: hidden !important;
+            height: 100dvh;
+            overscroll-behavior: none;
+            touch-action: none;
+        }
+        .font-display {
+            font-family: 'Chakra Petch', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .flow-screen {
+            position: relative;
+            width: 100%;
+            min-height: 100vh;
+            overflow-y: visible;
+            padding-top: max(0.85rem, var(--safe-top));
+            padding-bottom: 105px;
+        }
+        .flow-screen button {
+            touch-action: manipulation;
+        }
+        .ctrl-btn {
+            touch-action: none !important;
+            transition: transform 0.06s ease, filter 0.06s ease, background-color 0.1s ease;
+        }
+        .ctrl-btn.active, .ctrl-btn:active {
+            transform: scale(0.93);
+            filter: brightness(1.25);
+        }
+        @keyframes pulseDanger {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+            50% { transform: scale(1.04); box-shadow: 0 0 28px 6px rgba(239, 68, 68, 0.55); }
+        }
+        .grapple-pulse {
+            animation: pulseDanger 0.35s infinite;
+        }
+        @keyframes mantoGlow {
+            0%, 100% { text-shadow: 0 0 12px rgba(255, 255, 255, 0.45); }
+            50% { text-shadow: 0 0 24px rgba(249, 115, 22, 0.9); }
+        }
+        .manto-glow {
+            animation: mantoGlow 2.4s infinite alternate;
+        }
+    </style>
+</head>
+<body class="relative w-full bg-[#07090e]">
+
+    <!-- ========================================================================= -->
+    <!-- ПОЛНОЭКРАННЫЙ ОВЕРЛЕЙ ИГРЫ (#gameScreen)                                  -->
+    <!-- ========================================================================= -->
+    <div id="gameScreen" class="hidden fixed inset-0 z-20 overflow-hidden bg-[#07090e]">
+        <canvas id="gameCanvas" class="absolute inset-0 w-full h-full z-0"></canvas>
+
+        <!-- ВЕРХНИЙ HUD -->
+        <div id="hudLayer" class="absolute top-0 left-0 right-0 z-10 px-2.5 sm:px-4 pt-[max(0.6rem,var(--safe-top))] flex items-start justify-between gap-2 pointer-events-none">
+            <!-- Левый блок: Режим, цель, таймер, стамина -->
+            <div class="bg-slate-950/90 backdrop-blur-md border border-white/15 rounded-2xl px-3 py-2 shadow-xl flex flex-col gap-1 min-w-[175px] sm:min-w-[235px]">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="hudModeBadge" class="text-[10px] sm:text-xs font-black uppercase tracking-wider text-amber-400 truncate">ПОБЕГ С ПАРЫ</span>
+                    <span id="hudTimer" class="font-display text-sm sm:text-lg font-black text-white">03:00</span>
+                </div>
+                <div id="hudObjectiveText" class="text-[10px] sm:text-xs font-bold text-emerald-400 leading-tight">
+                    ⚡ Щитки: 0/3 • 💳 Карта: Нет
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-0.5">
+                    <div id="hudStaminaBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-75" style="width: 100%"></div>
+                </div>
+                <div class="flex justify-between text-[9px] text-slate-400 font-semibold">
+                    <span>СТАМИНА</span>
+                    <span id="hudStepModeText" class="text-slate-300">ОБЫЧНЫЙ ШАГ</span>
+                </div>
+            </div>
+
+            <!-- Центральный индикатор Вариса (Десктоп) -->
+            <div class="hidden lg:flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-slate-950/92 border border-white/15 shadow-xl max-w-md">
+                <span id="alertIcon" class="text-xl">👀</span>
+                <div class="flex flex-col min-w-0">
+                    <span id="alertTitle" class="font-display text-xs font-black uppercase text-emerald-300">ВАРИС ПАТРУЛИРУЕТ</span>
+                    <span id="alertPhrase" class="text-[11px] text-slate-300 italic truncate">«Так, обход ночного этажа...»</span>
+                </div>
+            </div>
+
+            <!-- Правый блок: Побочные задания + Кнопки звука и меню -->
+            <div class="flex items-start gap-1.5">
+                <div class="bg-slate-950/90 backdrop-blur-md border border-white/15 rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-xl flex flex-col gap-0.5 text-[9px] sm:text-[10px] max-w-[148px] sm:max-w-[205px]">
+                    <div class="font-display font-black uppercase text-amber-300 tracking-wider mb-0.5">📋 ЗАДАНИЯ:</div>
+                    <div id="questGhostHud" class="text-emerald-300 truncate">✅ Призрак (не замечен)</div>
+                    <div id="questNoiseHud" class="text-slate-300 truncate">⬜ Шум: 0 / 3 отвлеч.</div>
+                    <div id="questFriendHud" class="text-slate-300 truncate">⬜ Спасти группаша Егора</div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center gap-1.5 pointer-events-auto">
+                    <button id="btnSound" type="button" class="ctrl-btn w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-white/15 flex items-center justify-center text-white shadow-lg cursor-pointer" aria-label="Звук">
+                        <span id="soundIcon" class="text-sm sm:text-base">🔊</span>
+                    </button>
+                    <button id="btnMenuReturn" type="button" class="ctrl-btn px-2.5 h-9 sm:h-10 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-white/15 font-display font-bold text-[10px] sm:text-xs uppercase text-slate-200 shadow-lg cursor-pointer">
+                        МЕНЮ
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- МОБИЛЬНЫЙ БАННЕР ФРАЗ ВАРИСА -->
+        <div class="lg:hidden absolute top-[102px] left-2.5 right-2.5 z-10 pointer-events-none flex justify-center">
+            <div id="mobileAlertPill" class="px-3 py-1 rounded-full bg-slate-950/92 border border-white/15 text-[10px] font-bold text-amber-300 truncate max-w-full shadow-lg">
+                <span id="mobilePhraseText">Варис: «Так, обход ночного этажа...»</span>
+            </div>
+        </div>
+
+        <!-- ШКАЛА ПРОГРЕССА ВЗЛОМА / СПАСЕНИЯ -->
+        <div id="interactProgressBox" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-20 z-20 pointer-events-none bg-slate-950/95 border-2 border-amber-400 rounded-2xl px-4 py-2.5 shadow-2xl text-center min-w-[210px]">
+            <div id="interactProgressLabel" class="font-display text-xs font-black uppercase text-amber-300 mb-1.5">⚡ ВЗЛОМ ЭЛЕКТРОЩИТКА...</div>
+            <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-white/15">
+                <div id="interactProgressFill" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-75" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- МИНИ-ИГРА СОПРОТИВЛЕНИЯ ПРИ ЗАХВАТЕ ВАРИСОМ -->
+        <div id="grappleOverlay" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center p-4 bg-rose-950/85 backdrop-blur-sm">
+            <div class="max-w-sm w-full bg-slate-950/95 border-2 border-rose-500 rounded-3xl p-5 text-center shadow-2xl">
+                <div class="text-4xl mb-1">🤼‍♂️</div>
+                <h2 class="font-display text-xl sm:text-2xl font-black uppercase text-rose-400 mb-1">ВАРИС СХВАТИЛ ТЕБЯ!</h2>
+                <p id="grappleShout" class="text-xs sm:text-sm text-amber-200 font-bold mb-1">«Сюда иди, проход в ноги сделаю!»</p>
+                <div id="grappleRoundBadge" class="text-[11px] font-display font-black uppercase text-sky-300 mb-3">РАУНД СОПРОТИВЛЕНИЯ: 1 / 1</div>
+
+                <div class="w-full h-5 bg-slate-800 rounded-full overflow-hidden border border-white/20 mb-2 p-0.5">
+                    <div id="grappleProgressBar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-75" style="width: 35%"></div>
+                </div>
+                <div class="flex justify-between text-[11px] font-bold text-slate-400 mb-4">
+                    <span>СОПРОТИВЛЕНИЕ ПРОГИБУ</span>
+                    <span id="grappleTimeLeft" class="text-rose-400 font-display">2.5 с</span>
+                </div>
+
+                <button id="btnEscapeGrapple" type="button" class="ctrl-btn grapple-pulse w-full py-4 rounded-2xl bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 text-slate-950 font-display font-black text-base sm:text-lg uppercase tracking-wider shadow-xl cursor-pointer">
+                    ⚡ ВЫРВАТЬСЯ! [ТАПАЙ / SPACE]
+                </button>
+            </div>
+        </div>
+
+        <!-- СЕНСОРНОЕ УПРАВЛЕНИЕ (ПЛАВАЮЩИЙ ДЖОЙСТИК + 4 ТАКТИЧЕСКИЕ КНОПКИ) -->
+        <div id="touchControls" class="absolute bottom-0 left-0 right-0 z-20 px-3 sm:px-6 pb-[max(0.8rem,var(--safe-bottom))] flex items-end justify-between pointer-events-none">
+            <!-- Левая зона: плавающий виртуальный джойстик -->
+            <div id="joystickZone" class="pointer-events-auto relative w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-slate-900/50 border-2 border-white/15 backdrop-blur-sm flex items-center justify-center shadow-2xl">
+                <div id="joystickBase" class="w-20 h-20 rounded-full border border-white/15 flex items-center justify-center pointer-events-none">
+                    <div id="joystickKnob" class="w-12 h-12 rounded-full bg-gradient-to-b from-slate-200 to-slate-400 border-2 border-white shadow-lg pointer-events-none" style="transform: translate(0px, 0px);"></div>
+                </div>
+            </div>
+
+            <!-- Правые тактические кнопки -->
+            <div class="pointer-events-auto flex flex-col items-end gap-2">
+                <div class="flex items-center gap-2">
+                    <button id="btnThrow" type="button" class="ctrl-btn w-[74px] h-[74px] sm:w-24 sm:h-24 rounded-3xl bg-slate-900/90 border-2 border-sky-400/55 flex flex-col items-center justify-center text-center shadow-xl cursor-pointer opacity-50">
+                        <span class="text-lg sm:text-2xl leading-none">🥤</span>
+                        <span class="font-display font-black text-[9px] sm:text-xs text-sky-300 uppercase mt-1">БРОСИТЬ</span>
+                        <span id="throwCountBadge" class="text-[8px] sm:text-[9px] font-bold text-slate-300">1 шт [E]</span>
+                    </button>
+
+                    <button id="btnAction" type="button" class="ctrl-btn w-[84px] h-[74px] sm:w-28 sm:h-24 rounded-3xl bg-slate-900/90 border-2 border-amber-400/70 flex flex-col items-center justify-center text-center shadow-xl cursor-pointer opacity-50">
+                        <span id="actionBtnIcon" class="text-lg sm:text-2xl leading-none">🚪</span>
+                        <span id="actionBtnLabel" class="font-display font-black text-[9px] sm:text-xs text-amber-300 uppercase mt-1 leading-tight px-1">ДЕЙСТВИЕ</span>
+                        <span class="text-[8px] sm:text-[9px] font-bold text-slate-400">[SPACE/F]</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="btnSneak" type="button" class="ctrl-btn w-[82px] h-14 sm:w-28 sm:h-16 rounded-2xl bg-slate-900/90 border-2 border-emerald-400/60 flex flex-col items-center justify-center text-center shadow-xl cursor-pointer">
+                        <span class="font-display font-black text-[10px] sm:text-xs text-emerald-300 uppercase leading-none">🤫 КРАСТЬСЯ</span>
+                        <span class="text-[8px] sm:text-[9px] text-slate-400 font-semibold mt-1">[C / CTRL]</span>
+                    </button>
+
+                    <button id="btnSprint" type="button" class="ctrl-btn w-[96px] h-14 sm:w-32 sm:h-16 rounded-2xl bg-gradient-to-r from-orange-600/85 to-amber-600/85 border-2 border-orange-300/85 flex flex-col items-center justify-center text-center shadow-xl cursor-pointer">
+                        <span class="font-display font-black text-[10px] sm:text-xs text-white uppercase leading-none">👟 СПРИНТ</span>
+                        <span class="text-[8px] sm:text-[9px] text-orange-100 font-semibold mt-1">[SHIFT]</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- ПРОКРУЧИВАЕМОЕ СТАРТОВОЕ МЕНЮ (#startMenu)                                -->
+    <!-- ========================================================================= -->
+    <div id="startMenu" class="flow-screen flex flex-col items-center px-3 sm:px-5 bg-[#07090e]">
+        <div class="max-w-2xl w-full bg-slate-900/95 border border-white/15 rounded-3xl p-4 sm:p-6 shadow-2xl text-center">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black border border-white/25 mb-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-orange-500 animate-ping"></span>
+                <span class="font-display font-black text-xs tracking-widest text-white uppercase manto-glow">MANTO WRESTLING EDITION</span>
+            </div>
+
+            <h1 class="font-display text-2xl sm:text-4xl font-black uppercase tracking-tight text-white mb-1.5">
+                ПОБЕГ ОТ ВАРИСА: MANTO STEALTH
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+                Коренастый, широкий в плечах борец <strong class="text-white">Варис</strong> в чёрно-белой дутой жилетке <strong class="text-amber-300">MANTO</strong> патрулирует ночной корпус. Выбери режим, добавь усложнения и выполни все 3 побочных задания!
+            </p>
+
+            <!-- 1. ВЫБОР ИГРОВОГО РЕЖИМА -->
+            <div class="bg-slate-950/90 border border-white/10 rounded-2xl p-3 mb-3.5 text-left">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">1. Режим игры:</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button type="button" data-mode="ESCAPE" class="mode-btn p-3 rounded-xl border-2 border-amber-400 bg-amber-500/15 text-left cursor-pointer">
+                        <div class="font-display font-black text-xs sm:text-sm text-white">🚪 Побег с пары</div>
+                        <div class="text-[10px] text-slate-300 mt-1 leading-snug">Взломай 3 электрощитка (удерживая действие), найди ключ-карту вахтёрши и открой выход.</div>
+                    </button>
+                    <button type="button" data-mode="CURFEW" class="mode-btn p-3 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer">
+                        <div class="font-display font-black text-xs sm:text-sm text-sky-300">⏳ Комендантский час</div>
+                        <div class="text-[10px] text-slate-300 mt-1 leading-snug">Выживание 2:30 (150 сек). Каждые 35с Варис ускоряется, спавнятся энергетики и банки.</div>
+                    </button>
+                    <button type="button" data-mode="GRADEBOOKS" class="mode-btn p-3 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer">
+                        <div class="font-display font-black text-xs sm:text-sm text-emerald-300">🎒 Рейд за зачётками</div>
+                        <div class="text-[10px] text-slate-300 mt-1 leading-snug">Собери 8 зачёток группы по кабинетам, взломай сейф в деканате и добеги до выхода.</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. МОДИФИКАТОРЫ-УСЛОЖНЕНИЯ -->
+            <div class="bg-slate-950/90 border border-white/10 rounded-2xl p-3 mb-3.5 text-left">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-rose-400">2. Усложнения (можно выбрать любые):</span>
+                    <span id="difficultyRankBadge" class="text-[10px] font-display font-black text-amber-300">Ранг: Стандарт (x1.0)</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button type="button" id="modBlackoutBtn" class="mod-toggle-btn p-2.5 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer flex flex-col justify-between">
+                        <div class="flex items-center justify-between">
+                            <span class="font-display font-black text-xs text-white">🔦 Блэкаут</span>
+                            <span id="modBlackoutState" class="text-[10px] font-bold text-slate-500">ВЫКЛ</span>
+                        </div>
+                        <span class="text-[10px] text-slate-400 mt-1 leading-snug">Полная темнота: виден только конус твоего карманного фонарика и фонарь Вариса.</span>
+                    </button>
+
+                    <button type="button" id="modCreakyBtn" class="mod-toggle-btn p-2.5 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer flex flex-col justify-between">
+                        <div class="flex items-center justify-between">
+                            <span class="font-display font-black text-xs text-white">👟 Скрипучий пол</span>
+                            <span id="modCreakyState" class="text-[10px] font-bold text-slate-500">ВЫКЛ</span>
+                        </div>
+                        <span class="text-[10px] text-slate-400 mt-1 leading-snug">Обычный шаг издаёт шум! Используй кнопку «КРАСТЬСЯ» [C] для тихой ходьбы.</span>
+                    </button>
+
+                    <button type="button" id="modKmsBtn" class="mod-toggle-btn p-2.5 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer flex flex-col justify-between">
+                        <div class="flex items-center justify-between">
+                            <span class="font-display font-black text-xs text-white">🤼‍♂️ Режим КМС</span>
+                            <span id="modKmsState" class="text-[10px] font-bold text-slate-500">ВЫКЛ</span>
+                        </div>
+                        <span class="text-[10px] text-slate-400 mt-1 leading-snug">Варис быстрее, проверяет шкафчики при погоне и требует 2 раунда вырывания из прогиба.</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3. ПОБОЧНЫЕ ЗАДАНИЯ -->
+            <div class="bg-slate-950/90 border border-white/10 rounded-2xl p-3 mb-4 text-left">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-sky-300 mb-1.5">3. Побочные задания на заезд:</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                    <div class="p-2 rounded-xl bg-slate-900/90 border border-white/5">
+                        <div class="font-bold text-emerald-300">👻 Призрак колледжа</div>
+                        <div class="text-slate-400 text-[10px] mt-0.5">Ни разу не попасть в прямой красный луч погони Вариса.</div>
+                    </div>
+                    <div class="p-2 rounded-xl bg-slate-900/90 border border-white/5">
+                        <div class="font-bold text-sky-300">🥤 Мастер шума</div>
+                        <div class="text-slate-400 text-[10px] mt-0.5">3 раза отвлечь Вариса броском банки или ключа в сторону.</div>
+                    </div>
+                    <div class="p-2 rounded-xl bg-slate-900/90 border border-white/5">
+                        <div class="font-bold text-amber-300">🤝 Выручить группаша</div>
+                        <div class="text-slate-400 text-[10px] mt-0.5">Найти запертую подсобку и освободить Егора (+35% к скорости взлома).</div>
+                    </div>
+                </div>
+            </div>
+
+            <button id="btnStartGame" type="button" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-110 active:scale-[0.99] text-slate-950 font-display font-black text-base sm:text-lg uppercase tracking-wider shadow-xl shadow-orange-500/30 cursor-pointer">
+                🏃‍♂️ НАЧАТЬ ЗАЕЗД
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- ПРОКРУЧИВАЕМЫЙ ЭКРАН ФИНАЛА (#endScreen)                                  -->
+    <!-- ========================================================================= -->
+    <div id="endScreen" class="flow-screen hidden flex flex-col items-center justify-center px-4 bg-[#07090e]">
+        <div class="max-w-md w-full bg-slate-900 border border-white/20 rounded-3xl p-6 sm:p-7 text-center shadow-2xl">
+            <div id="endEmoji" class="text-5xl mb-2">🔔</div>
+            <h2 id="endTitle" class="font-display text-2xl sm:text-3xl font-black uppercase text-emerald-400 mb-1.5">
+                ПОБЕГ УДАЛСЯ!
+            </h2>
+            <p id="endSubtitle" class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+                Ты перехитрил Вариса в жилетке MANTO и выбрался с ночного этажа!
+            </p>
+
+            <!-- Статистика -->
+            <div class="grid grid-cols-2 gap-2.5 bg-slate-950/90 border border-white/10 rounded-2xl p-3 mb-4">
+                <div>
+                    <div class="text-[10px] uppercase font-bold text-slate-400">Главная цель</div>
+                    <div id="endMainGoalStat" class="font-display text-base sm:text-lg font-black text-emerald-400">Выполнена</div>
+                </div>
+                <div class="border-l border-white/10">
+                    <div class="text-[10px] uppercase font-bold text-slate-400">Время в корпусе</div>
+                    <div id="endTimeStat" class="font-display text-base sm:text-lg font-black text-sky-400">68 с</div>
+                </div>
+            </div>
+
+            <!-- Итоги побочных заданий -->
+            <div class="bg-slate-950/90 border border-white/10 rounded-2xl p-3.5 mb-5 text-left">
+                <div class="text-[11px] font-display font-black uppercase text-amber-300 mb-2">Итоги побочных заданий:</div>
+                <div class="flex flex-col gap-1.5 text-xs">
+                    <div id="endQuestGhost" class="flex items-center justify-between">
+                        <span>👻 Призрак колледжа</span>
+                        <span class="font-bold text-emerald-400">ВЫПОЛНЕНО</span>
+                    </div>
+                    <div id="endQuestNoise" class="flex items-center justify-between">
+                        <span>🥤 Мастер шума (3/3)</span>
+                        <span class="font-bold text-emerald-400">ВЫПОЛНЕНО</span>
+                    </div>
+                    <div id="endQuestFriend" class="flex items-center justify-between">
+                        <span>🤝 Выручить группаша Егора</span>
+                        <span class="font-bold text-emerald-400">ВЫПОЛНЕНО</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button id="btnEndMenu" type="button" class="py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/15 font-display font-bold text-xs sm:text-sm uppercase text-slate-200 cursor-pointer">
+                    В МЕНЮ
+                </button>
+                <button id="btnRetryLevel" type="button" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-display font-black text-sm uppercase tracking-wider cursor-pointer">
+                    🔄 ЕЩЁ РАЗ
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. TELEGRAM MINI APP & ЗАЩИТА ОТ ВЫДЕЛЕНИЯ ТЕКСТА
+         * ============================================================================
+         */
+        document.addEventListener('contextmenu', (e) => e.preventDefault(), { passive: false });
+        document.addEventListener('selectstart', (e) => e.preventDefault(), { passive: false });
+
+        const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+        if (tg) {
+            try {
+                tg.ready();
+                tg.expand();
+                if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#07090e');
+                if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#07090e');
+            } catch (e) {}
+        }
+
+        function setSwipeLock(locked) {
+            if (!tg) return;
+            try {
+                if (locked && typeof tg.disableVerticalSwipes === 'function') {
+                    tg.disableVerticalSwipes();
+                } else if (!locked && typeof tg.enableVerticalSwipes === 'function') {
+                    tg.enableVerticalSwipes();
+                }
+            } catch (e) {}
+        }
+
+        function triggerHaptic(type = 'light') {
+            try {
+                if (!tg || !tg.HapticFeedback) return;
+                if (type === 'error' || type === 'success' || type === 'warning') {
+                    tg.HapticFeedback.notificationOccurred(type);
+                } else {
+                    tg.HapticFeedback.impactOccurred(type);
+                }
+            } catch (e) {}
+        }
+
+        /**
+         * ============================================================================
+         * 2. ПРОЦЕДУРНЫЙ ЗВУКОВОЙ ДВИЖОК (Web Audio API)
+         * ============================================================================
+         */
+        class StealthAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+                this.heartbeatTimer = 0;
+                this.stepTimer = 0;
+                this.hackTickTimer = 0;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        this.ctx = new AudioCtx();
+                    } catch (e) {}
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+
+            playHeartbeat(intensity = 0.5) {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                [0, 0.14].forEach((offset, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(idx === 0 ? 62 : 48, now + offset);
+                    osc.frequency.exponentialRampToValueAtTime(24, now + offset + 0.12);
+                    gain.gain.setValueAtTime(Math.min(0.32, 0.08 + intensity * 0.24), now + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + offset);
+                    osc.stop(now + offset + 0.14);
+                });
+            }
+
+            playHeavyStep(volume = 0.15) {
+                if (!this.enabled || !this.ctx || volume <= 0.01) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(95, now);
+                osc.frequency.exponentialRampToValueAtTime(32, now + 0.09);
+                gain.gain.setValueAtTime(Math.min(0.24, volume), now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.11);
+            }
+
+            playCreakFloor() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(210 + Math.random() * 60, now);
+                osc.frequency.linearRampToValueAtTime(140, now + 0.09);
+                gain.gain.setValueAtTime(0.06, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.11);
+            }
+
+            playHackSpark() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(750 + Math.random() * 650, now);
+                osc.frequency.exponentialRampToValueAtTime(180, now + 0.05);
+                gain.gain.setValueAtTime(0.07, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.065);
+            }
+
+            playAlertSpot() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(340, now);
+                osc.frequency.linearRampToValueAtTime(680, now + 0.18);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.29);
+            }
+
+            playPickup() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.setValueAtTime(780, now + 0.07);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            }
+
+            playThrowClatter() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                [1100, 1480, 920].forEach((freq, i) => {
+                    const t = now + i * 0.06;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, t);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.07);
+                    gain.gain.setValueAtTime(0.12, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.09);
+                });
+            }
+
+            playLockerDoor(entering) {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(entering ? 190 : 240, now);
+                osc.frequency.exponentialRampToValueAtTime(entering ? 110 : 150, now + 0.12);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.14);
+            }
+
+            playDoorUnlockWin() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+                    const t = now + idx * 0.09;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, t);
+                    gain.gain.setValueAtTime(0.16, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.26);
+                });
+            }
+
+            playSlamLose() {
+                if (!this.enabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(26, now + 0.5);
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.54);
+            }
+        }
+
+        const audio = new StealthAudioEngine();
+
+        /**
+         * ============================================================================
+         * 3. КАРТА НОЧНОГО ЭТАЖА КОЛЛЕДЖА (1600x1200) И ОБЪЕКТЫ РЕЖИМОВ
+         * ============================================================================
+         */
+        const VARIS_SHOUTS = {
+            CHASE: [
+                '«Сюда иди, проход в ноги сделаю!»',
+                '«Ща на прогиб кину, не убежишь!»',
+                '«От жилетки MANTO не убежишь!»',
+                '«От Вариса не убежишь! В партер!»'
+            ],
+            SUSPICIOUS: [
+                '«Где ты там спрятался?! Я всё слышу!»',
+                '«Кто там по полу скрипит?!»',
+                '«Ща по шкафчикам проверю...»'
+            ],
+            PATROL: [
+                '«Так, обход ночного этажа...»',
+                '«Никого в коридоре, тишина...»',
+                '«Надо бы электрощитки проверить...»'
+            ]
+        };
+
+        const MAP_W = 1600;
+        const MAP_H = 1200;
+
+        const WALLS = [
+            // Внешний периметр
+            { x: 0, y: 0, w: 1600, h: 32 },
+            { x: 0, y: 1168, w: 1600, h: 32 },
+            { x: 0, y: 0, w: 32, h: 1200 },
+            { x: 1568, y: 0, w: 32, h: 1200 },
+
+            // Раздевалка (верхний левый угол)
+            { x: 32, y: 360, w: 250, h: 24 },
+            { x: 410, y: 360, w: 90, h: 24 },
+            { x: 476, y: 32, w: 24, h: 165 },
+            { x: 476, y: 295, w: 24, h: 89 },
+
+            // Кабинет электротехники (верхний центр)
+            { x: 640, y: 32, w: 24, h: 330 },
+            { x: 1020, y: 32, w: 24, h: 330 },
+            { x: 640, y: 360, w: 125, h: 24 },
+            { x: 895, y: 360, w: 149, h: 24 },
+
+            // Электрощитовая (верхний правый угол)
+            { x: 1180, y: 155, w: 24, h: 229 },
+            { x: 1180, y: 360, w: 135, h: 24 },
+            { x: 1445, y: 360, w: 123, h: 24 },
+
+            // Центральные препятствия главного коридора
+            { x: 340, y: 550, w: 140, h: 100 },
+            { x: 755, y: 545, w: 100, h: 100 },
+            { x: 1120, y: 550, w: 145, h: 100 },
+
+            // Учительская / Деканат (нижний левый угол)
+            { x: 32, y: 810, w: 245, h: 24 },
+            { x: 405, y: 810, w: 95, h: 24 },
+            { x: 476, y: 810, w: 24, h: 358 },
+
+            // Лекционный зал (нижний центр)
+            { x: 640, y: 810, w: 24, h: 358 },
+            { x: 1020, y: 810, w: 24, h: 358 },
+            { x: 640, y: 810, w: 135, h: 24 },
+            { x: 905, y: 810, w: 139, h: 24 },
+
+            // Подсобка (нижний правый угол)
+            { x: 1180, y: 810, w: 24, h: 358 },
+            { x: 1180, y: 810, w: 125, h: 24 },
+            { x: 1435, y: 810, w: 133, h: 24 }
+        ];
+
+        const HIDING_SPOTS = [
+            { id: 'locker1', x: 95, y: 95, w: 54, h: 46, type: 'locker' },
+            { id: 'locker2', x: 165, y: 95, w: 54, h: 46, type: 'locker' },
+            { id: 'locker3', x: 235, y: 95, w: 54, h: 46, type: 'locker' },
+            { id: 'desk1', x: 815, y: 110, w: 84, h: 48, type: 'desk' },
+            { id: 'rack1', x: 1460, y: 105, w: 68, h: 52, type: 'rack' },
+            { id: 'desk2', x: 120, y: 1040, w: 84, h: 48, type: 'desk' },
+            { id: 'locker4', x: 720, y: 1060, w: 58, h: 46, type: 'locker' },
+            { id: 'rack2', x: 1455, y: 1030, w: 68, h: 52, type: 'rack' }
+        ];
+
+        // 3 электрощитка для режима «Побег с пары»
+        const FUSE_BOX_SPAWNS = [
+            { id: 'fuse1', x: 1485, y: 240, label: 'ЩИТОК #1' },
+            { id: 'fuse2', x: 970, y: 165, label: 'ЩИТОК #2' },
+            { id: 'fuse3', x: 970, y: 1015, label: 'ЩИТОК #3' }
+        ];
+
+        // Точки спавна ключ-карты вахтёрши
+        const KEYCARD_SPAWNS = [
+            { x: 215, y: 940 },
+            { x: 830, y: 245 },
+            { x: 1380, y: 950 }
+        ];
+
+        // 8 зачёток группы для режима «Рейд за зачётками»
+        const GRADEBOOK_SPAWNS = [
+            { x: 125, y: 245 },
+            { x: 390, y: 135 },
+            { x: 725, y: 215 },
+            { x: 935, y: 265 },
+            { x: 1345, y: 220 },
+            { x: 240, y: 930 },
+            { x: 835, y: 960 },
+            { x: 1320, y: 955 }
+        ];
+
+        // Сейф в деканате (учительская) для режима «Рейд за зачётками»
+        const DEAN_SAFE = { id: 'safe', x: 56, y: 915, w: 46, h: 46 };
+
+        // Клетка с одногруппником Егором в подсобке (побочное задание)
+        const FRIEND_CAGE = { id: 'egor_cage', x: 1245, y: 1055, w: 54, h: 54 };
+
+        // Отвлекающие банки/ключи и энергетики
+        const PICKUP_SPAWNS = [
+            { x: 360, y: 240, kind: 'throwable', icon: '🥤' },
+            { x: 955, y: 250, kind: 'throwable', icon: '🔧' },
+            { x: 560, y: 455, kind: 'energy', icon: '⚡' },
+            { x: 1035, y: 735, kind: 'throwable', icon: '🥤' },
+            { x: 355, y: 960, kind: 'energy', icon: '⚡' },
+            { x: 1325, y: 600, kind: 'throwable', icon: '🔧' }
+        ];
+
+        const PATROL_WAYPOINTS = [
+            { x: 565, y: 450 },
+            { x: 345, y: 450 },
+            { x: 240, y: 230 },
+            { x: 350, y: 450 },
+            { x: 830, y: 450 },
+            { x: 830, y: 225 },
+            { x: 1090, y: 450 },
+            { x: 1380, y: 450 },
+            { x: 1380, y: 240 },
+            { x: 1370, y: 735 },
+            { x: 1370, y: 960 },
+            { x: 1030, y: 735 },
+            { x: 840, y: 960 },
+            { x: 565, y: 735 },
+            { x: 340, y: 735 },
+            { x: 230, y: 960 }
+        ];
+
+        const EXIT_DOOR = { x: 32, y: 535, w: 30, h: 130 };
+
+        /**
+         * ============================================================================
+         * 4. НАВИГАЦИОННАЯ СЕТКА (A*) ДЛЯ УМНОГО ОБХОДА СТЕН ВАРИСОМ И ЕГОРОМ
+         * ============================================================================
+         */
+        const NAV_CELL = 40;
+        const NAV_COLS = Math.floor(MAP_W / NAV_CELL);
+        const NAV_ROWS = Math.floor(MAP_H / NAV_CELL);
+        const navGrid = [];
+
+        function buildNavigationGrid() {
+            const clearance = 25;
+            for (let r = 0; r < NAV_ROWS; r++) {
+                navGrid[r] = [];
+                for (let c = 0; c < NAV_COLS; c++) {
+                    const cx = c * NAV_CELL + NAV_CELL * 0.5;
+                    const cy = r * NAV_CELL + NAV_CELL * 0.5;
+                    let blocked = false;
+                    for (const w of WALLS) {
+                        if (circleRectCollide(cx, cy, clearance, w)) {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                    navGrid[r][c] = blocked ? 1 : 0;
+                }
+            }
+        }
+
+        function findNearestWalkableCell(wx, wy) {
+            let sc = Math.max(1, Math.min(NAV_COLS - 2, Math.floor(wx / NAV_CELL)));
+            let sr = Math.max(1, Math.min(NAV_ROWS - 2, Math.floor(wy / NAV_CELL)));
+            if (navGrid[sr][sc] === 0) return { c: sc, r: sr };
+
+            for (let rad = 1; rad <= 6; rad++) {
+                let best = null;
+                let bestDist = Infinity;
+                for (let dr = -rad; dr <= rad; dr++) {
+                    for (let dc = -rad; dc <= rad; dc++) {
+                        const nr = sr + dr;
+                        const nc = sc + dc;
+                        if (nr >= 1 && nr < NAV_ROWS - 1 && nc >= 1 && nc < NAV_COLS - 1 && navGrid[nr][nc] === 0) {
+                            const cx = nc * NAV_CELL + NAV_CELL * 0.5;
+                            const cy = nr * NAV_CELL + NAV_CELL * 0.5;
+                            const d = Math.hypot(wx - cx, wy - cy);
+                            if (d < bestDist) {
+                                bestDist = d;
+                                best = { c: nc, r: nr };
+                            }
+                        }
+                    }
+                }
+                if (best) return best;
+            }
+            return { c: sc, r: sr };
+        }
+
+        function findPathAStar(startX, startY, goalX, goalY) {
+            const start = findNearestWalkableCell(startX, startY);
+            const goal = findNearestWalkableCell(goalX, goalY);
+            if (start.c === goal.c && start.r === goal.r) {
+                return [{ x: goalX, y: goalY }];
+            }
+
+            const total = NAV_COLS * NAV_ROWS;
+            const gScore = new Float32Array(total).fill(Infinity);
+            const fScore = new Float32Array(total).fill(Infinity);
+            const cameFrom = new Int32Array(total).fill(-1);
+            const closed = new Uint8Array(total);
+            const openList = [];
+
+            const startIdx = start.r * NAV_COLS + start.c;
+            const goalIdx = goal.r * NAV_COLS + goal.c;
+            gScore[startIdx] = 0;
+            fScore[startIdx] = Math.hypot(goal.c - start.c, goal.r - start.r);
+            openList.push(startIdx);
+
+            const dirs = [
+                [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+                [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]
+            ];
+
+            while (openList.length > 0) {
+                let bestPos = 0;
+                for (let i = 1; i < openList.length; i++) {
+                    if (fScore[openList[i]] < fScore[openList[bestPos]]) bestPos = i;
+                }
+                const current = openList[bestPos];
+                openList.splice(bestPos, 1);
+
+                if (current === goalIdx) {
+                    const path = [];
+                    let curr = current;
+                    while (curr !== -1 && curr !== startIdx) {
+                        const r = Math.floor(curr / NAV_COLS);
+                        const c = curr % NAV_COLS;
+                        path.push({ x: c * NAV_CELL + NAV_CELL * 0.5, y: r * NAV_CELL + NAV_CELL * 0.5 });
+                        curr = cameFrom[curr];
+                    }
+                    path.reverse();
+                    if (path.length > 0) path[path.length - 1] = { x: goalX, y: goalY };
+                    return path;
+                }
+
+                closed[current] = 1;
+                const cr = Math.floor(current / NAV_COLS);
+                const cc = current % NAV_COLS;
+
+                for (const [dc, dr, cost] of dirs) {
+                    const nr = cr + dr;
+                    const nc = cc + dc;
+                    if (nr < 1 || nr >= NAV_ROWS - 1 || nc < 1 || nc >= NAV_COLS - 1) continue;
+                    if (navGrid[nr][nc] === 1) continue;
+                    if (dc !== 0 && dr !== 0 && (navGrid[cr][nc] === 1 || navGrid[nr][cc] === 1)) continue;
+
+                    const nIdx = nr * NAV_COLS + nc;
+                    if (closed[nIdx]) continue;
+
+                    const tentativeG = gScore[current] + cost;
+                    if (tentativeG < gScore[nIdx]) {
+                        cameFrom[nIdx] = current;
+                        gScore[nIdx] = tentativeG;
+                        fScore[nIdx] = tentativeG + Math.hypot(goal.c - nc, goal.r - nr);
+                        if (!openList.includes(nIdx)) openList.push(nIdx);
+                    }
+                }
+            }
+
+            return [{ x: goalX, y: goalY }];
+        }
+
+        /**
+         * ============================================================================
+         * 5. СОСТОЯНИЕ ИГРЫ, РЕЖИМЫ, МОДИФИКАТОРЫ И ПОБОЧНЫЕ ЗАДАНИЯ
+         * ============================================================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        let selectedMode = 'ESCAPE'; // ESCAPE, CURFEW, GRADEBOOKS
+        const modifiers = {
+            blackout: false,
+            creaky: false,
+            kms: false
+        };
+
+        let gameState = 'MENU'; // MENU, PLAYING, GRAPPLE, WON, LOST
+        let timeLeft = 180;
+        let elapsedTime = 0;
+        let screenShake = 0;
+
+        // Прогресс целей режимов
+        let fuseBoxes = [];
+        let keycardItem = null;
+        let hasKeycard = false;
+        let gradebooks = [];
+        let gradebooksCollected = 0;
+        let safeCracked = false;
+        let safeProgress = 0;
+        let curfewRespawnTimer = 0;
+
+        // Побочные задания
+        const quests = {
+            ghost: true,       // Ни разу не попасть в красный луч погони
+            distractions: 0,   // Отвлечь Вариса броском 3 раза
+            friendRescued: false,
+            friendProgress: 0
+        };
+
+        const egorNpc = {
+            active: false,
+            escaped: false,
+            x: 1272,
+            y: 1082,
+            radius: 16,
+            angle: Math.PI,
+            path: [],
+            stepAnim: 0
+        };
+
+        const player = {
+            x: 125,
+            y: 600,
+            radius: 17,
+            angle: 0,
+            stamina: 100,
+            exhausted: false,
+            isHidden: false,
+            hiddenSpotId: null,
+            throwables: 1,
+            stepAnim: 0,
+            noiseTimer: 0
+        };
+
+        const varis = {
+            x: 1140,
+            y: 450,
+            radius: 23,
+            angle: Math.PI,
+            state: 'PATROL', // PATROL, SUSPICIOUS, CHASE, STUNNED
+            waypointIdx: 6,
+            targetX: 1140,
+            targetY: 450,
+            path: [],
+            repathTimer: 0,
+            stateTimer: 0,
+            shoutText: VARIS_SHOUTS.PATROL[0],
+            shoutTimer: 4,
+            stepAnim: 0,
+            grappleCooldown: 0
+        };
+
+        const grappleState = {
+            progress: 35,
+            timeLeft: 2.5,
+            round: 1,
+            totalRounds: 1,
+            usedChance: false
+        };
+
+        let mapPickups = [];
+        let thrownProjectiles = [];
+        let noiseRipples = [];
+
+        const controls = {
+            joyX: 0,
+            joyY: 0,
+            sprint: false,
+            sneak: false,
+            actionHold: false,
+            keys: {}
+        };
+
+        function showScreen(screenId) {
+            const screens = ['startMenu', 'gameScreen', 'endScreen'];
+            for (const id of screens) {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('hidden', id !== screenId);
+            }
+
+            const isGame = screenId === 'gameScreen';
+            document.body.classList.toggle('in-game', isGame);
+            setSwipeLock(isGame);
+
+            if (isGame) {
+                resizeCanvas();
+            } else {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+            }
+        }
+
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        /**
+         * ============================================================================
+         * 6. ФИЗИКА КОЛЛИЗИЙ, ВИДИМОСТЬ ЧЕРЕЗ СТЕНЫ И ИИ ВАРИСА
+         * ============================================================================
+         */
+        function circleRectCollide(cx, cy, cr, rect) {
+            const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+            const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+            const dx = cx - closestX;
+            const dy = cy - closestY;
+            return (dx * dx + dy * dy) < (cr * cr);
+        }
+
+        function resolveCircleWalls(entity) {
+            for (let pass = 0; pass < 2; pass++) {
+                for (const w of WALLS) {
+                    const closestX = Math.max(w.x, Math.min(entity.x, w.x + w.w));
+                    const closestY = Math.max(w.y, Math.min(entity.y, w.y + w.h));
+                    const dx = entity.x - closestX;
+                    const dy = entity.y - closestY;
+                    const distSq = dx * dx + dy * dy;
+
+                    if (distSq < entity.radius * entity.radius) {
+                        const dist = Math.sqrt(distSq);
+                        if (dist > 0.0001) {
+                            const overlap = entity.radius - dist;
+                            entity.x += (dx / dist) * overlap;
+                            entity.y += (dy / dist) * overlap;
+                        } else {
+                            entity.x += entity.radius;
+                        }
+                    }
+                }
+            }
+        }
+
+        function moveEntityWithWalls(entity, dx, dy) {
+            entity.x += dx;
+            entity.y += dy;
+            resolveCircleWalls(entity);
+        }
+
+        function segmentsIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
+            const denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1);
+            if (denom === 0) return false;
+            const ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom;
+            const ub = ((x2 - x1) * (y1 - y3) - (y2 - y1) * (x1 - x3)) / denom;
+            return ua >= 0 && ua <= 1 && ub >= 0 && ub <= 1;
+        }
+
+        function hasLineOfSight(x1, y1, x2, y2) {
+            for (const w of WALLS) {
+                if (
+                    segmentsIntersect(x1, y1, x2, y2, w.x, w.y, w.x + w.w, w.y) ||
+                    segmentsIntersect(x1, y1, x2, y2, w.x + w.w, w.y, w.x + w.w, w.y + w.h) ||
+                    segmentsIntersect(x1, y1, x2, y2, w.x + w.w, w.y + w.h, w.x, w.y + w.h) ||
+                    segmentsIntersect(x1, y1, x2, y2, w.x, w.y + w.h, w.x, w.y)
+                ) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function castRay(originX, originY, angle, maxDist) {
+            const step = 10;
+            let dist = 0;
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            while (dist < maxDist) {
+                dist += step;
+                const px = originX + cos * dist;
+                const py = originY + sin * dist;
+                for (const w of WALLS) {
+                    if (px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h) {
+                        return { x: px, y: py, dist };
+                    }
+                }
+            }
+            return { x: originX + cos * maxDist, y: originY + sin * maxDist, dist: maxDist };
+        }
+
+        function setVarisDestination(tx, ty, forceImmediate = false) {
+            varis.targetX = tx;
+            varis.targetY = ty;
+            if (forceImmediate || varis.repathTimer <= 0) {
+                varis.path = findPathAStar(varis.x, varis.y, tx, ty);
+                varis.repathTimer = 0.35;
+            }
+        }
+
+        function emitNoiseRipple(x, y, maxRadius, color = 'rgba(56, 189, 248, 0.65)', alertsVaris = true, isDistractionThrow = false) {
+            noiseRipples.push({ x, y, radius: 10, maxRadius, alpha: 0.9, color });
+            if (!alertsVaris || varis.state === 'STUNNED') return;
+
+            const hearingMult = modifiers.kms ? 1.35 : 1.05;
+            const distToVaris = Math.hypot(varis.x - x, varis.y - y);
+            if (distToVaris <= maxRadius * hearingMult) {
+                if (isDistractionThrow) {
+                    quests.distractions++;
+                    varis.state = 'SUSPICIOUS';
+                    varis.stateTimer = 6.5;
+                    setVarisDestination(x, y, true);
+                    setVarisShout('SUSPICIOUS');
+                } else if (varis.state !== 'CHASE') {
+                    varis.state = 'SUSPICIOUS';
+                    varis.stateTimer = 6.0;
+                    setVarisDestination(x, y, true);
+                    setVarisShout('SUSPICIOUS');
+                }
+            }
+        }
+
+        function setVarisShout(category) {
+            const list = VARIS_SHOUTS[category] || VARIS_SHOUTS.PATROL;
+            varis.shoutText = list[Math.floor(Math.random() * list.length)];
+            varis.shoutTimer = 3.6;
+        }
+
+        /**
+         * ============================================================================
+         * 7. СТАРТ ЗАЕЗДА И КОНТЕКСТНЫЕ ДЕЙСТВИЯ (ВЗЛОМ, УКРЫТИЯ, СПАСЕНИЕ ЕГОРА)
+         * ============================================================================
+         */
+        function startGameSession() {
+            audio.init();
+            gameState = 'PLAYING';
+            elapsedTime = 0;
+            screenShake = 0;
+
+            timeLeft = selectedMode === 'CURFEW' ? 150 : 185;
+
+            controls.joyX = 0;
+            controls.joyY = 0;
+            controls.sprint = false;
+            controls.sneak = false;
+            controls.actionHold = false;
+            controls.keys = {};
+            const joyKnob = document.getElementById('joystickKnob');
+            if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
+
+            player.x = 125;
+            player.y = 600;
+            player.angle = 0;
+            player.stamina = 100;
+            player.exhausted = false;
+            player.isHidden = false;
+            player.hiddenSpotId = null;
+            player.throwables = 1;
+            player.stepAnim = 0;
+
+            varis.x = 1140;
+            varis.y = 450;
+            varis.angle = Math.PI;
+            varis.state = 'PATROL';
+            varis.waypointIdx = 6;
+            varis.repathTimer = 0;
+            varis.stateTimer = 0;
+            varis.grappleCooldown = 0;
+            setVarisDestination(PATROL_WAYPOINTS[6].x, PATROL_WAYPOINTS[6].y, true);
+            setVarisShout('PATROL');
+
+            grappleState.usedChance = false;
+            grappleState.round = 1;
+            grappleState.totalRounds = modifiers.kms ? 2 : 1;
+
+            // Сброс побочных заданий и Егора
+            quests.ghost = true;
+            quests.distractions = 0;
+            quests.friendRescued = false;
+            quests.friendProgress = 0;
+
+            egorNpc.active = false;
+            egorNpc.escaped = false;
+            egorNpc.x = FRIEND_CAGE.x + FRIEND_CAGE.w * 0.5;
+            egorNpc.y = FRIEND_CAGE.y + FRIEND_CAGE.h * 0.5;
+            egorNpc.path = [];
+
+            // Инициализация объектов режима
+            fuseBoxes = FUSE_BOX_SPAWNS.map((f) => ({ ...f, hacked: false, progress: 0 }));
+            hasKeycard = false;
+            const kcPt = KEYCARD_SPAWNS[Math.floor(Math.random() * KEYCARD_SPAWNS.length)];
+            keycardItem = { x: kcPt.x, y: kcPt.y, taken: false, bob: 0 };
+
+            gradebooks = GRADEBOOK_SPAWNS.map((g, idx) => ({ id: idx, x: g.x, y: g.y, taken: false, bob: idx }));
+            gradebooksCollected = 0;
+            safeCracked = false;
+            safeProgress = 0;
+            curfewRespawnTimer = 28;
+
+            mapPickups = PICKUP_SPAWNS.map((p, idx) => ({ id: idx, ...p, taken: false }));
+            thrownProjectiles = [];
+            noiseRipples = [];
+
+            document.getElementById('grappleOverlay').classList.add('hidden');
+            document.getElementById('interactProgressBox').classList.add('hidden');
+            document.getElementById('touchControls').classList.remove('hidden');
+
+            showScreen('gameScreen');
+            triggerHaptic('medium');
+            updateHUD();
+        }
+
+        function findNearestHidingSpot() {
+            let best = null;
+            let bestDist = 72;
+            for (const spot of HIDING_SPOTS) {
+                const cx = spot.x + spot.w * 0.5;
+                const cy = spot.y + spot.h * 0.5;
+                const d = Math.hypot(player.x - cx, player.y - cy);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = spot;
+                }
+            }
+            return best;
+        }
+
+        function getNearbyInteractable() {
+            if (player.isHidden) {
+                return { type: 'UNHIDE', label: 'ВЫЙТИ', icon: '🏃', isHold: false };
+            }
+
+            // 1. Спасение группаша Егора в подсобке
+            if (!quests.friendRescued) {
+                const cx = FRIEND_CAGE.x + FRIEND_CAGE.w * 0.5;
+                const cy = FRIEND_CAGE.y + FRIEND_CAGE.h * 0.5;
+                if (Math.hypot(player.x - cx, player.y - cy) < 76) {
+                    return { type: 'RESCUE_EGOR', label: 'СПАСТИ ЕГОРА', icon: '🤝', isHold: true };
+                }
+            }
+
+            // 2. Электрощитки в режиме «Побег с пары»
+            if (selectedMode === 'ESCAPE') {
+                for (const fb of fuseBoxes) {
+                    if (!fb.hacked && Math.hypot(player.x - fb.x, player.y - fb.y) < 74) {
+                        return { type: 'FUSE', target: fb, label: 'ВЗЛОМАТЬ ЩИТОК', icon: '⚡', isHold: true };
+                    }
+                }
+            }
+
+            // 3. Сейф в деканате в режиме «Рейд за зачётками»
+            if (selectedMode === 'GRADEBOOKS' && !safeCracked) {
+                const sx = DEAN_SAFE.x + DEAN_SAFE.w * 0.5;
+                const sy = DEAN_SAFE.y + DEAN_SAFE.h * 0.5;
+                if (Math.hypot(player.x - sx, player.y - sy) < 76) {
+                    return { type: 'SAFE', label: 'ВЗЛОМАТЬ СЕЙФ', icon: '🔐', isHold: true };
+                }
+            }
+
+            // 4. Укрытия (шкафчики / столы / стеллажи)
+            const spot = findNearestHidingSpot();
+            if (spot) {
+                return { type: 'HIDE', target: spot, label: 'СПРЯТАТЬСЯ', icon: '🚪', isHold: false };
+            }
+
+            return null;
+        }
+
+        function triggerInstantAction() {
+            if (gameState !== 'PLAYING') return;
+            const inter = getNearbyInteractable();
+            if (!inter) return;
+
+            if (inter.type === 'UNHIDE') {
+                player.isHidden = false;
+                player.hiddenSpotId = null;
+                resolveCircleWalls(player);
+                audio.playLockerDoor(false);
+                triggerHaptic('light');
+                return;
+            }
+
+            if (inter.type === 'HIDE') {
+                const spot = inter.target;
+                const distToVaris = Math.hypot(varis.x - player.x, varis.y - player.y);
+                const sawEntering = (varis.state === 'CHASE' && distToVaris < 235 && hasLineOfSight(varis.x, varis.y, player.x, player.y));
+
+                player.isHidden = true;
+                player.hiddenSpotId = spot.id;
+                player.x = spot.x + spot.w * 0.5;
+                player.y = spot.y + spot.h * 0.5 + 12;
+                audio.playLockerDoor(true);
+                triggerHaptic('medium');
+
+                if (sawEntering) {
+                    setVarisDestination(player.x, player.y, true);
+                    setVarisShout('SUSPICIOUS');
+                } else if (varis.state === 'CHASE') {
+                    varis.state = 'SUSPICIOUS';
+                    varis.stateTimer = 4.5;
+                    setVarisDestination(spot.x + spot.w * 0.5, spot.y + spot.h + 44, true);
+                    setVarisShout('SUSPICIOUS');
+                }
+            }
+        }
+
+        function throwDistractionItem() {
+            if (gameState !== 'PLAYING' || player.isHidden || player.throwables <= 0) return;
+            player.throwables--;
+            triggerHaptic('light');
+
+            const throwDist = 260;
+            const hit = castRay(player.x, player.y, player.angle, throwDist);
+            const tx = player.x + Math.cos(player.angle) * Math.max(20, hit.dist - 20);
+            const ty = player.y + Math.sin(player.angle) * Math.max(20, hit.dist - 20);
+
+            thrownProjectiles.push({
+                startX: player.x,
+                startY: player.y,
+                targetX: tx,
+                targetY: ty,
+                x: player.x,
+                y: player.y,
+                progress: 0
+            });
+        }
+
+        function startGrappleMinigame() {
+            if (grappleState.usedChance) {
+                finishGame(false, 'Варис провёл амплитудный бросок прогибом! Второй раз вырваться не удалось.');
+                return;
+            }
+            grappleState.usedChance = true;
+            grappleState.round = 1;
+            grappleState.totalRounds = modifiers.kms ? 2 : 1;
+            grappleState.progress = 34;
+            grappleState.timeLeft = 2.5;
+            gameState = 'GRAPPLE';
+            screenShake = 18;
+            controls.actionHold = false;
+            document.getElementById('interactProgressBox').classList.add('hidden');
+
+            audio.playAlertSpot();
+            triggerHaptic('error');
+
+            document.getElementById('grappleShout').textContent = VARIS_SHOUTS.CHASE[Math.floor(Math.random() * VARIS_SHOUTS.CHASE.length)];
+            document.getElementById('grappleRoundBadge').textContent = `РАУНД СОПРОТИВЛЕНИЯ: ${grappleState.round} / ${grappleState.totalRounds}`;
+            document.getElementById('grappleOverlay').classList.remove('hidden');
+        }
+
+        function tapGrappleEscape() {
+            if (gameState !== 'GRAPPLE') return;
+            grappleState.progress = Math.min(100, grappleState.progress + 12.0);
+            triggerHaptic('medium');
+
+            if (grappleState.progress >= 100) {
+                if (grappleState.round < grappleState.totalRounds) {
+                    grappleState.round++;
+                    grappleState.progress = 30;
+                    grappleState.timeLeft = 2.4;
+                    document.getElementById('grappleRoundBadge').textContent = `РАУНД СОПРОТИВЛЕНИЯ: ${grappleState.round} / ${grappleState.totalRounds}`;
+                    triggerHaptic('warning');
+                    return;
+                }
+
+                gameState = 'PLAYING';
+                document.getElementById('grappleOverlay').classList.add('hidden');
+                varis.state = 'STUNNED';
+                varis.stateTimer = 3.2;
+                varis.grappleCooldown = 3.8;
+                player.stamina = Math.max(45, player.stamina);
+                emitNoiseRipple(player.x, player.y, 180, 'rgba(251, 191, 36, 0.8)', false, false);
+                triggerHaptic('success');
+            }
+        }
+
+        function finishGame(isWin, customReason = '') {
+            gameState = isWin ? 'WON' : 'LOST';
+            controls.actionHold = false;
+            document.getElementById('grappleOverlay').classList.add('hidden');
+            document.getElementById('interactProgressBox').classList.add('hidden');
+            document.getElementById('touchControls').classList.add('hidden');
+
+            const emojiEl = document.getElementById('endEmoji');
+            const titleEl = document.getElementById('endTitle');
+            const subEl = document.getElementById('endSubtitle');
+
+            if (isWin) {
+                audio.playDoorUnlockWin();
+                triggerHaptic('success');
+                emojiEl.textContent = '🔔';
+                titleEl.textContent = 'ПОБЕГ УДАЛСЯ!';
+                titleEl.className = 'font-display text-2xl sm:text-3xl font-black uppercase text-emerald-400 mb-1.5';
+                subEl.textContent = customReason || 'Ты перехитрил Вариса в жилетке MANTO и выбрался с этажа!';
+                document.getElementById('endMainGoalStat').textContent = 'Выполнена';
+                document.getElementById('endMainGoalStat').className = 'font-display text-base sm:text-lg font-black text-emerald-400';
+            } else {
+                audio.playSlamLose();
+                triggerHaptic('error');
+                emojiEl.textContent = '🤼‍♂️';
+                titleEl.textContent = 'ВАРИС ПРОВЁЛ ПРОГИБ!';
+                titleEl.className = 'font-display text-2xl sm:text-3xl font-black uppercase text-rose-500 mb-1.5';
+                subEl.textContent = customReason || 'Пойман! Коренастый борец в жилетке MANTO оказался быстрее.';
+                document.getElementById('endMainGoalStat').textContent = 'Провалена';
+                document.getElementById('endMainGoalStat').className = 'font-display text-base sm:text-lg font-black text-rose-400';
+            }
+
+            document.getElementById('endTimeStat').textContent = `${Math.round(elapsedTime)} с`;
+
+            // Итоги 3 побочных заданий
+            const qGhost = document.getElementById('endQuestGhost');
+            qGhost.innerHTML = `<span>👻 Призрак колледжа</span><span class="font-bold ${quests.ghost ? 'text-emerald-400' : 'text-rose-400'}">${quests.ghost ? 'ВЫПОЛНЕНО' : 'ЗАМЕЧЕН'}</span>`;
+
+            const noiseDone = quests.distractions >= 3;
+            const qNoise = document.getElementById('endQuestNoise');
+            qNoise.innerHTML = `<span>🥤 Мастер шума (${Math.min(3, quests.distractions)}/3)</span><span class="font-bold ${noiseDone ? 'text-emerald-400' : 'text-slate-400'}">${noiseDone ? 'ВЫПОЛНЕНО' : 'НЕ ЗАВЕРШЕНО'}</span>`;
+
+            const qFriend = document.getElementById('endQuestFriend');
+            qFriend.innerHTML = `<span>🤝 Выручить группаша Егора</span><span class="font-bold ${quests.friendRescued ? 'text-emerald-400' : 'text-slate-400'}">${quests.friendRescued ? 'ВЫПОЛНЕНО' : 'ОСТАЛСЯ В ПОДСОБКЕ'}</span>`;
+
+            showScreen('endScreen');
+        }
+
+        /**
+         * ============================================================================
+         * 8. ОБНОВЛЕНИЕ ИГРЫ, УДЕРЖАНИЕ ВЗЛОМА, ИИ ВАРИСА И ЕГОРА (60 FPS)
+         * ============================================================================
+         */
+        function isExitUnlocked() {
+            if (selectedMode === 'ESCAPE') {
+                return fuseBoxes.every((f) => f.hacked) && hasKeycard;
+            }
+            if (selectedMode === 'GRADEBOOKS') {
+                return gradebooksCollected >= 8 && safeCracked;
+            }
+            return false;
+        }
+
+        function updateGame(dt) {
+            screenShake *= Math.pow(0.001, dt);
+
+            if (gameState === 'GRAPPLE') {
+                grappleState.timeLeft -= dt;
+                grappleState.progress = Math.max(0, grappleState.progress - 23 * dt);
+                document.getElementById('grappleProgressBar').style.width = `${Math.round(grappleState.progress)}%`;
+                document.getElementById('grappleTimeLeft').textContent = `${Math.max(0, grappleState.timeLeft).toFixed(1)} с`;
+
+                if (grappleState.timeLeft <= 0 || grappleState.progress <= 0) {
+                    finishGame(false, 'ВАРИС ПРОВЁЛ ПРОГИБ! ПОЙМАН — не хватило сил вырваться из захвата.');
+                }
+                return;
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            elapsedTime += dt;
+            timeLeft -= dt;
+
+            // Режим «Комендантский час»: выживание 150 секунд + спавн ресурсов
+            if (selectedMode === 'CURFEW') {
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    finishGame(true, 'Комендантский час окончен! Ты продержался 2 минуты 30 секунд против Вариса!');
+                    return;
+                }
+                curfewRespawnTimer -= dt;
+                if (curfewRespawnTimer <= 0) {
+                    curfewRespawnTimer = 26;
+                    for (const p of mapPickups) {
+                        if (p.taken) {
+                            p.taken = false;
+                            break;
+                        }
+                    }
+                }
+            } else if (timeLeft <= 0) {
+                timeLeft = 0;
+                finishGame(false, 'Время вышло! Варис закрыл корпус на ночной засов.');
+                return;
+            }
+
+            // 1. Управление игроком
+            let mx = controls.joyX;
+            let my = controls.joyY;
+            if (controls.keys['KeyW'] || controls.keys['ArrowUp']) my -= 1;
+            if (controls.keys['KeyS'] || controls.keys['ArrowDown']) my += 1;
+            if (controls.keys['KeyA'] || controls.keys['ArrowLeft']) mx -= 1;
+            if (controls.keys['KeyD'] || controls.keys['ArrowRight']) mx += 1;
+
+            const mag = Math.hypot(mx, my);
+            if (mag > 1) {
+                mx /= mag;
+                my /= mag;
+            }
+
+            const wantsSprint = controls.sprint || controls.keys['ShiftLeft'] || controls.keys['ShiftRight'];
+            const wantsSneak = controls.sneak || controls.keys['ControlLeft'] || controls.keys['KeyC'];
+            const isSprinting = wantsSprint && !wantsSneak && !player.exhausted && mag > 0.15 && !player.isHidden;
+            const isSneaking = wantsSneak && !isSprinting && !player.isHidden;
+
+            if (isSprinting) {
+                player.stamina = Math.max(0, player.stamina - 30 * dt);
+                if (player.stamina <= 0) player.exhausted = true;
+            } else {
+                player.stamina = Math.min(100, player.stamina + 21 * dt);
+                if (player.stamina >= 30) player.exhausted = false;
+            }
+
+            if (!player.isHidden && mag > 0.1) {
+                const speed = isSprinting ? 236 : (isSneaking ? 78 : 138);
+                moveEntityWithWalls(player, mx * speed * dt, my * speed * dt);
+                player.angle = Math.atan2(my, mx);
+                player.stepAnim += dt * (isSprinting ? 14 : (isSneaking ? 5 : 8));
+
+                player.noiseTimer -= dt;
+                if (player.noiseTimer <= 0) {
+                    if (isSprinting) {
+                        emitNoiseRipple(player.x, player.y, 275, 'rgba(249, 115, 22, 0.72)', true, false);
+                        player.noiseTimer = 0.34;
+                    } else if (!isSneaking && modifiers.creaky) {
+                        // Модификатор «Скрипучий пол»: обычная ходьба шумит!
+                        audio.playCreakFloor();
+                        emitNoiseRipple(player.x, player.y, 175, 'rgba(250, 204, 21, 0.55)', true, false);
+                        player.noiseTimer = 0.48;
+                    } else if (!isSneaking) {
+                        emitNoiseRipple(player.x, player.y, 56, 'rgba(148, 163, 184, 0.22)', false, false);
+                        player.noiseTimer = 0.55;
+                    }
+                }
+            }
+
+            // 2. Удержание кнопки действия для взлома щитков / сейфа / спасения Егора
+            const progressBox = document.getElementById('interactProgressBox');
+            const isHoldingInteract = controls.actionHold || controls.keys['Space'] || controls.keys['KeyF'];
+            const currentInter = getNearbyInteractable();
+
+            if (isHoldingInteract && currentInter && currentInter.isHold) {
+                const hackSpeedBonus = quests.friendRescued ? 1.35 : 1.0;
+                audio.hackTickTimer -= dt;
+                if (audio.hackTickTimer <= 0) {
+                    audio.playHackSpark();
+                    audio.hackTickTimer = 0.28;
+                }
+
+                if (currentInter.type === 'FUSE') {
+                    const fb = currentInter.target;
+                    fb.progress = Math.min(100, fb.progress + (45 * hackSpeedBonus) * dt);
+                    progressBox.classList.remove('hidden');
+                    document.getElementById('interactProgressLabel').textContent = `⚡ ВЗЛОМ ${fb.label}...`;
+                    document.getElementById('interactProgressFill').style.width = `${Math.round(fb.progress)}%`;
+
+                    if (fb.progress >= 100) {
+                        fb.hacked = true;
+                        progressBox.classList.add('hidden');
+                        audio.playPickup();
+                        emitNoiseRipple(fb.x, fb.y, 240, 'rgba(251, 191, 36, 0.8)', true, false);
+                        triggerHaptic('success');
+                    }
+                } else if (currentInter.type === 'SAFE') {
+                    safeProgress = Math.min(100, safeProgress + (38 * hackSpeedBonus) * dt);
+                    progressBox.classList.remove('hidden');
+                    document.getElementById('interactProgressLabel').textContent = '🔐 ПОДБОР КОДА СЕЙФА...';
+                    document.getElementById('interactProgressFill').style.width = `${Math.round(safeProgress)}%`;
+
+                    if (safeProgress >= 100) {
+                        safeCracked = true;
+                        progressBox.classList.add('hidden');
+                        audio.playPickup();
+                        emitNoiseRipple(DEAN_SAFE.x, DEAN_SAFE.y, 220, 'rgba(52, 211, 153, 0.8)', true, false);
+                        triggerHaptic('success');
+                    }
+                } else if (currentInter.type === 'RESCUE_EGOR') {
+                    quests.friendProgress = Math.min(100, quests.friendProgress + 52 * dt);
+                    progressBox.classList.remove('hidden');
+                    document.getElementById('interactProgressLabel').textContent = '🤝 ОСВОБОЖДЕНИЕ ЕГОРА...';
+                    document.getElementById('interactProgressFill').style.width = `${Math.round(quests.friendProgress)}%`;
+
+                    if (quests.friendProgress >= 100) {
+                        quests.friendRescued = true;
+                        egorNpc.active = true;
+                        egorNpc.path = findPathAStar(egorNpc.x, egorNpc.y, EXIT_DOOR.x + 45, EXIT_DOOR.y + 65);
+                        progressBox.classList.add('hidden');
+                        audio.playPickup();
+                        triggerHaptic('success');
+                    }
+                }
+            } else {
+                progressBox.classList.add('hidden');
+            }
+
+            // 3. Сбор предметов режимов и бонусов
+            if (selectedMode === 'ESCAPE' && keycardItem && !keycardItem.taken) {
+                keycardItem.bob += dt * 4;
+                if (!player.isHidden && Math.hypot(player.x - keycardItem.x, player.y - keycardItem.y) < 34) {
+                    keycardItem.taken = true;
+                    hasKeycard = true;
+                    audio.playPickup();
+                    triggerHaptic('success');
+                }
+            }
+
+            if (selectedMode === 'GRADEBOOKS') {
+                for (const gb of gradebooks) {
+                    gb.bob += dt * 4;
+                    if (!gb.taken && !player.isHidden && Math.hypot(player.x - gb.x, player.y - gb.y) < 34) {
+                        gb.taken = true;
+                        gradebooksCollected++;
+                        audio.playPickup();
+                        triggerHaptic('success');
+                    }
+                }
+            }
+
+            for (const p of mapPickups) {
+                if (!p.taken && !player.isHidden && Math.hypot(player.x - p.x, player.y - p.y) < 34) {
+                    p.taken = true;
+                    if (p.kind === 'energy') {
+                        player.stamina = 100;
+                        player.exhausted = false;
+                    } else {
+                        player.throwables++;
+                    }
+                    audio.playPickup();
+                    triggerHaptic('light');
+                }
+            }
+
+            // Проверка победного выхода
+            if (isExitUnlocked() && !player.isHidden) {
+                if (circleRectCollide(player.x, player.y, player.radius + 10, EXIT_DOOR)) {
+                    const msg = selectedMode === 'ESCAPE'
+                        ? 'Ты отключил все 3 щитка, приложил ключ-карту вахтёрши и сбежал с пары!'
+                        : 'Все 8 зачёток собраны, сейф деканата взломан — группа спасена!';
+                    finishGame(true, msg);
+                    return;
+                }
+            }
+
+            // 4. Движение освобождённого группаша Егора к выходу
+            if (egorNpc.active && !egorNpc.escaped) {
+                if (egorNpc.path.length > 0) {
+                    const target = egorNpc.path[0];
+                    const edx = target.x - egorNpc.x;
+                    const edy = target.y - egorNpc.y;
+                    const edist = Math.hypot(edx, edy);
+                    if (edist < 18) {
+                        egorNpc.path.shift();
+                    } else {
+                        egorNpc.angle = Math.atan2(edy, edx);
+                        egorNpc.x += (edx / edist) * 190 * dt;
+                        egorNpc.y += (edy / edist) * 190 * dt;
+                        egorNpc.stepAnim += dt * 12;
+                    }
+                } else {
+                    egorNpc.escaped = true;
+                }
+            }
+
+            // 5. Полёт брошенных предметов
+            for (let i = thrownProjectiles.length - 1; i >= 0; i--) {
+                const pr = thrownProjectiles[i];
+                pr.progress += dt * 2.8;
+                const t = Math.min(1, pr.progress);
+                pr.x = pr.startX + (pr.targetX - pr.startX) * t;
+                pr.y = pr.startY + (pr.targetY - pr.startY) * t;
+
+                if (t >= 1) {
+                    audio.playThrowClatter();
+                    emitNoiseRipple(pr.x, pr.y, 470, 'rgba(56, 189, 248, 0.9)', true, true);
+                    thrownProjectiles.splice(i, 1);
+                }
+            }
+
+            // 6. Круги шума
+            for (let i = noiseRipples.length - 1; i >= 0; i--) {
+                const r = noiseRipples[i];
+                r.radius += 280 * dt;
+                r.alpha = Math.max(0, 1 - r.radius / r.maxRadius);
+                if (r.radius >= r.maxRadius) noiseRipples.splice(i, 1);
+            }
+
+            // 7. ИИ Вариса с обходом стен (A*) и ускорением в «Комендантском часе»
+            if (varis.grappleCooldown > 0) varis.grappleCooldown -= dt;
+            if (varis.shoutTimer > 0) varis.shoutTimer -= dt;
+            if (varis.repathTimer > 0) varis.repathTimer -= dt;
+
+            const curfewStage = selectedMode === 'CURFEW' ? Math.floor(elapsedTime / 35) : 0;
+            const speedBonus = curfewStage * 18 + (modifiers.kms ? 28 : 0);
+            const patrolSpd = 142 + speedBonus;
+            const chaseSpd = 244 + speedBonus;
+            const visionRange = modifiers.kms ? 330 : 275;
+            const visionAngle = modifiers.kms ? 0.82 : 0.74;
+
+            const distToPlayer = Math.hypot(player.x - varis.x, player.y - varis.y);
+            const angleToPlayer = Math.atan2(player.y - varis.y, player.x - varis.x);
+            let angleDiff = angleToPlayer - varis.angle;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+            const canSeePlayer = !player.isHidden &&
+                distToPlayer <= visionRange &&
+                Math.abs(angleDiff) <= visionAngle * 0.5 &&
+                hasLineOfSight(varis.x, varis.y, player.x, player.y);
+
+            if (varis.state === 'STUNNED') {
+                varis.stateTimer -= dt;
+                if (varis.stateTimer <= 0) {
+                    varis.state = 'SUSPICIOUS';
+                    varis.stateTimer = 4.0;
+                    setVarisDestination(player.x, player.y, true);
+                }
+            } else {
+                if (canSeePlayer) {
+                    quests.ghost = false; // Провал побочного задания «Призрак колледжа»
+                    if (varis.state !== 'CHASE') {
+                        audio.playAlertSpot();
+                        triggerHaptic('heavy');
+                        setVarisShout('CHASE');
+                    }
+                    varis.state = 'CHASE';
+                    varis.stateTimer = 3.2;
+                    setVarisDestination(player.x, player.y, false);
+                } else if (varis.state === 'CHASE') {
+                    varis.stateTimer -= dt;
+                    if (varis.stateTimer <= 0) {
+                        varis.state = 'SUSPICIOUS';
+                        varis.stateTimer = 4.5;
+                        setVarisShout('SUSPICIOUS');
+
+                        // В режиме КМС Варис проверяет ближайший шкафчик, если потерял игрока из виду
+                        if (modifiers.kms && player.isHidden && distToPlayer < 160) {
+                            player.isHidden = false;
+                            player.hiddenSpotId = null;
+                            resolveCircleWalls(player);
+                            audio.playLockerDoor(false);
+                            varis.state = 'CHASE';
+                            varis.stateTimer = 3.0;
+                            setVarisDestination(player.x, player.y, true);
+                        }
+                    }
+                } else if (varis.state === 'SUSPICIOUS') {
+                    varis.stateTimer -= dt;
+                    if (varis.stateTimer <= 0) {
+                        varis.state = 'PATROL';
+                        const wp = PATROL_WAYPOINTS[varis.waypointIdx];
+                        setVarisDestination(wp.x, wp.y, true);
+                        setVarisShout('PATROL');
+                    }
+                }
+
+                if (varis.state === 'PATROL') {
+                    const wp = PATROL_WAYPOINTS[varis.waypointIdx];
+                    if (Math.hypot(wp.x - varis.x, wp.y - varis.y) < 34) {
+                        varis.waypointIdx = (varis.waypointIdx + 1) % PATROL_WAYPOINTS.length;
+                        const nextWp = PATROL_WAYPOINTS[varis.waypointIdx];
+                        setVarisDestination(nextWp.x, nextWp.y, true);
+                    } else if (!varis.path || varis.path.length === 0) {
+                        setVarisDestination(wp.x, wp.y, true);
+                    }
+                }
+
+                let moveGoalX = varis.targetX;
+                let moveGoalY = varis.targetY;
+
+                if (hasLineOfSight(varis.x, varis.y, varis.targetX, varis.targetY)) {
+                    varis.path = [{ x: varis.targetX, y: varis.targetY }];
+                    moveGoalX = varis.targetX;
+                    moveGoalY = varis.targetY;
+                } else if (varis.path && varis.path.length > 0) {
+                    while (varis.path.length > 1 && Math.hypot(varis.path[0].x - varis.x, varis.path[0].y - varis.y) < 24) {
+                        varis.path.shift();
+                    }
+                    moveGoalX = varis.path[0].x;
+                    moveGoalY = varis.path[0].y;
+                }
+
+                const tdx = moveGoalX - varis.x;
+                const tdy = moveGoalY - varis.y;
+                const tdist = Math.hypot(tdx, tdy);
+
+                if (tdist > 8) {
+                    const desiredAngle = Math.atan2(tdy, tdx);
+                    let turnDiff = desiredAngle - varis.angle;
+                    while (turnDiff > Math.PI) turnDiff -= Math.PI * 2;
+                    while (turnDiff < -Math.PI) turnDiff += Math.PI * 2;
+                    varis.angle += turnDiff * Math.min(1, dt * (varis.state === 'CHASE' ? 10.5 : 6.5));
+
+                    const moveSpeed = varis.state === 'CHASE'
+                        ? chaseSpd
+                        : (varis.state === 'SUSPICIOUS' ? patrolSpd * 1.25 : patrolSpd);
+
+                    moveEntityWithWalls(varis, (tdx / tdist) * moveSpeed * dt, (tdy / tdist) * moveSpeed * dt);
+                    varis.stepAnim += dt * (varis.state === 'CHASE' ? 15 : 8);
+
+                    audio.stepTimer -= dt;
+                    if (audio.stepTimer <= 0) {
+                        const stepVol = Math.max(0, (1 - distToPlayer / 550) * 0.22);
+                        audio.playHeavyStep(stepVol);
+                        audio.stepTimer = varis.state === 'CHASE' ? 0.26 : 0.44;
+                    }
+                } else if (varis.state === 'SUSPICIOUS') {
+                    varis.angle += Math.sin(elapsedTime * 4) * 2.2 * dt;
+                }
+
+                if (!player.isHidden && varis.grappleCooldown <= 0 && distToPlayer < (player.radius + varis.radius + 4)) {
+                    startGrappleMinigame();
+                    return;
+                }
+            }
+
+            // 8. Сердцебиение при приближении Вариса
+            const dangerFactor = Math.max(0, 1 - distToPlayer / 380);
+            if (dangerFactor > 0.15) {
+                audio.heartbeatTimer -= dt;
+                if (audio.heartbeatTimer <= 0) {
+                    audio.playHeartbeat(dangerFactor);
+                    audio.heartbeatTimer = Math.max(0.32, 0.85 - dangerFactor * 0.5);
+                }
+            }
+
+            updateHUD();
+        }
+
+        /**
+         * ============================================================================
+         * 9. ОТРИСОВКА СЦЕНЫ, БЛЭКАУТ-ФОНАРИКА И ВАРИСА В ЖИЛЕТКЕ MANTO
+         * ============================================================================
+         */
+        function drawScene() {
+            ctx.save();
+
+            if (screenShake > 0.2) {
+                ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+            }
+
+            const camX = Math.max(0, Math.min(MAP_W - width, player.x - width * 0.5));
+            const camY = Math.max(0, Math.min(MAP_H - height, player.y - height * 0.5));
+
+            ctx.fillStyle = '#07090e';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.save();
+            ctx.translate(-camX, -camY);
+
+            // Пол колледжа
+            ctx.fillStyle = '#141923';
+            ctx.fillRect(0, 0, MAP_W, MAP_H);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+            ctx.lineWidth = 1;
+            const tileSize = 64;
+            for (let gx = 0; gx <= MAP_W; gx += tileSize) {
+                ctx.beginPath();
+                ctx.moveTo(gx, 0);
+                ctx.lineTo(gx, MAP_H);
+                ctx.stroke();
+            }
+            for (let gy = 0; gy <= MAP_H; gy += tileSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, gy);
+                ctx.lineTo(MAP_W, gy);
+                ctx.stroke();
+            }
+
+            // Подписи помещений
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.font = '900 18px "Chakra Petch", sans-serif';
+            ctx.fillText('РАЗДЕВАЛКА', 165, 210);
+            ctx.fillText('ЭЛЕКТРОТЕХНИКА', 750, 210);
+            ctx.fillText('ЩИТОВАЯ', 1320, 210);
+            ctx.fillText('ДЕКАНАТ / УЧИТЕЛЬСКАЯ', 110, 990);
+            ctx.fillText('ЛЕКЦИОННЫЙ ЗАЛ', 755, 990);
+            ctx.fillText('ПОДСОБКА', 1320, 990);
+
+            // Выходная дверь
+            const unlocked = isExitUnlocked();
+            ctx.fillStyle = selectedMode === 'CURFEW' ? '#475569' : (unlocked ? '#10b981' : '#be123c');
+            ctx.fillRect(EXIT_DOOR.x, EXIT_DOOR.y, EXIT_DOOR.w, EXIT_DOOR.h);
+            ctx.save();
+            ctx.translate(EXIT_DOOR.x + 50, EXIT_DOOR.y + 65);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = unlocked ? '#6ee7b7' : '#fda4af';
+            ctx.font = '900 13px "Chakra Petch", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(selectedMode === 'CURFEW' ? 'ЗАПЕРТО ДО УТРА' : (unlocked ? 'ВЫХОД ОТКРЫТ!' : 'ВЫХОД ЗАПЕРТ'), 0, 0);
+            ctx.restore();
+
+            // Укрытия
+            const nearSpot = findNearestHidingSpot();
+            for (const spot of HIDING_SPOTS) {
+                const isNear = nearSpot && nearSpot.id === spot.id && !player.isHidden;
+                ctx.fillStyle = spot.type === 'locker' ? '#334155' : (spot.type === 'desk' ? '#78350f' : '#1e293b');
+                ctx.beginPath();
+                ctx.roundRect(spot.x, spot.y, spot.w, spot.h, 6);
+                ctx.fill();
+                ctx.strokeStyle = isNear ? '#fbbf24' : 'rgba(255,255,255,0.25)';
+                ctx.lineWidth = isNear ? 2.5 : 1.2;
+                ctx.stroke();
+            }
+
+            // Клетка с одногруппником Егором в подсобке
+            if (!quests.friendRescued) {
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(FRIEND_CAGE.x, FRIEND_CAGE.y, FRIEND_CAGE.w, FRIEND_CAGE.h, 8);
+                ctx.fill();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                drawStudentPlayer(FRIEND_CAGE.x + 27, FRIEND_CAGE.y + 27, -Math.PI * 0.5, 0, '#10b981');
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 2;
+                for (let bx = FRIEND_CAGE.x + 10; bx < FRIEND_CAGE.x + FRIEND_CAGE.w; bx += 11) {
+                    ctx.beginPath();
+                    ctx.moveTo(bx, FRIEND_CAGE.y);
+                    ctx.lineTo(bx, FRIEND_CAGE.y + FRIEND_CAGE.h);
+                    ctx.stroke();
+                }
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = 'bold 10px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('ЕГОР (ЗАПЕРТ)', FRIEND_CAGE.x + 27, FRIEND_CAGE.y - 8);
+            } else if (egorNpc.active && !egorNpc.escaped) {
+                drawStudentPlayer(egorNpc.x, egorNpc.y, egorNpc.angle, egorNpc.stepAnim, '#10b981');
+            }
+
+            // Объекты режима «Побег с пары» (щитки и ключ-карта)
+            if (selectedMode === 'ESCAPE') {
+                for (const fb of fuseBoxes) {
+                    ctx.save();
+                    ctx.translate(fb.x, fb.y);
+                    ctx.fillStyle = fb.hacked ? '#065f46' : '#7c2d12';
+                    ctx.beginPath();
+                    ctx.roundRect(-18, -18, 36, 36, 6);
+                    ctx.fill();
+                    ctx.strokeStyle = fb.hacked ? '#34d399' : '#fb923c';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.font = '18px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(fb.hacked ? '✅' : '⚡', 0, 0);
+                    ctx.restore();
+                }
+
+                if (keycardItem && !keycardItem.taken) {
+                    const dy = Math.sin(keycardItem.bob) * 4;
+                    ctx.save();
+                    ctx.translate(keycardItem.x, keycardItem.y + dy);
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.font = '20px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('💳', 0, 0);
+                    ctx.restore();
+                }
+            }
+
+            // Объекты режима «Рейд за зачётками»
+            if (selectedMode === 'GRADEBOOKS') {
+                for (const gb of gradebooks) {
+                    if (gb.taken) continue;
+                    const dy = Math.sin(gb.bob) * 4;
+                    ctx.save();
+                    ctx.translate(gb.x, gb.y + dy);
+                    ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.font = '18px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('📕', 0, 0);
+                    ctx.restore();
+                }
+
+                // Сейф деканата
+                ctx.fillStyle = safeCracked ? '#065f46' : '#334155';
+                ctx.beginPath();
+                ctx.roundRect(DEAN_SAFE.x, DEAN_SAFE.y, DEAN_SAFE.w, DEAN_SAFE.h, 6);
+                ctx.fill();
+                ctx.strokeStyle = safeCracked ? '#34d399' : '#fbbf24';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+                ctx.font = '20px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(safeCracked ? '🔓' : '🔐', DEAN_SAFE.x + 23, DEAN_SAFE.y + 23);
+            }
+
+            // Круги шума
+            for (const r of noiseRipples) {
+                ctx.save();
+                ctx.globalAlpha = r.alpha;
+                ctx.strokeStyle = r.color;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Подбираемые банки и энергетики
+            for (const p of mapPickups) {
+                if (p.taken) continue;
+                ctx.font = '20px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(p.icon, p.x, p.y);
+            }
+
+            // Брошенные предметы в полёте
+            for (const pr of thrownProjectiles) {
+                ctx.font = '20px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('🥤', pr.x, pr.y - Math.sin(pr.progress * Math.PI) * 24);
+            }
+
+            // Конус зрения Вариса (обрезается стенами)
+            if (varis.state !== 'STUNNED') {
+                drawVarisVisionCone();
+            }
+
+            // Игрок
+            if (!player.isHidden) {
+                drawStudentPlayer(player.x, player.y, player.angle, player.stepAnim, '#0284c7');
+            } else {
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = 'bold 12px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('👀 ТЫ В УКРЫТИИ', player.x, player.y - 28);
+            }
+
+            // Варис в дутой чёрно-белой жилетке MANTO
+            drawVarisWrestler(varis.x, varis.y, varis.angle, varis.stepAnim, varis.state);
+
+            // Стены колледжа
+            for (const w of WALLS) {
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(w.x, w.y, w.w, w.h);
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(w.x, w.y, w.w, Math.min(8, w.h));
+                ctx.strokeStyle = '#090d16';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(w.x, w.y, w.w, w.h);
+            }
+
+            // Реплика Вариса над головой
+            if (varis.shoutTimer > 0) {
+                ctx.save();
+                ctx.font = 'bold 11px "Inter", sans-serif';
+                const textW = ctx.measureText(varis.shoutText).width + 18;
+                const bx = varis.x - textW * 0.5;
+                const by = varis.y - 54;
+                ctx.fillStyle = 'rgba(9, 11, 16, 0.92)';
+                ctx.beginPath();
+                ctx.roundRect(bx, by, textW, 22, 8);
+                ctx.fill();
+                ctx.strokeStyle = varis.state === 'CHASE' ? '#ef4444' : '#f59e0b';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.fillText(varis.shoutText, varis.x, by + 15);
+                ctx.restore();
+            }
+
+            ctx.restore();
+
+            // Освещение и модификатор «Блэкаут» (конус фонарика игрока + свет Вариса)
+            if (modifiers.blackout) {
+                drawBlackoutMask(camX, camY);
+            } else {
+                const darkGrad = ctx.createRadialGradient(width * 0.5, height * 0.5, 110, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
+                darkGrad.addColorStop(0, 'rgba(7, 9, 14, 0)');
+                darkGrad.addColorStop(1, 'rgba(4, 6, 10, 0.55)');
+                ctx.fillStyle = darkGrad;
+                ctx.fillRect(0, 0, width, height);
+            }
+
+            ctx.restore();
+        }
+
+        function drawBlackoutMask(camX, camY) {
+            const pScreenX = player.x - camX;
+            const pScreenY = player.y - camY;
+            const vScreenX = varis.x - camX;
+            const vScreenY = varis.y - camY;
+
+            ctx.save();
+            ctx.fillStyle = 'rgba(2, 4, 9, 0.96)';
+            ctx.beginPath();
+            ctx.rect(0, 0, width, height);
+
+            // Вырез для карманного фонарика игрока (с учётом стен)
+            if (!player.isHidden) {
+                const rays = 32;
+                const fov = 0.95;
+                const range = 295;
+                ctx.moveTo(pScreenX, pScreenY);
+                for (let i = 0; i <= rays; i++) {
+                    const a = player.angle - fov * 0.5 + (i / rays) * fov;
+                    const hit = castRay(player.x, player.y, a, range);
+                    ctx.lineTo(hit.x - camX, hit.y - camY);
+                }
+                ctx.closePath();
+            }
+
+            // Небольшой ореол вокруг игрока и фонарь Вариса
+            ctx.moveTo(pScreenX + 52, pScreenY);
+            ctx.arc(pScreenX, pScreenY, 52, 0, Math.PI * 2, true);
+
+            ctx.moveTo(vScreenX + 85, vScreenY);
+            ctx.arc(vScreenX, vScreenY, 85, 0, Math.PI * 2, true);
+
+            ctx.fill('evenodd');
+            ctx.restore();
+        }
+
+        function drawVarisVisionCone() {
+            const visionRange = modifiers.kms ? 330 : 275;
+            const visionAngle = modifiers.kms ? 0.82 : 0.74;
+            const rays = 40;
+            const startAngle = varis.angle - visionAngle * 0.5;
+            const stepAngle = visionAngle / rays;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(varis.x, varis.y);
+            for (let i = 0; i <= rays; i++) {
+                const a = startAngle + i * stepAngle;
+                const hit = castRay(varis.x, varis.y, a, visionRange);
+                ctx.lineTo(hit.x, hit.y);
+            }
+            ctx.closePath();
+
+            const coneGrad = ctx.createRadialGradient(varis.x, varis.y, 12, varis.x, varis.y, visionRange);
+            if (varis.state === 'CHASE') {
+                coneGrad.addColorStop(0, 'rgba(239, 68, 68, 0.44)');
+                coneGrad.addColorStop(1, 'rgba(239, 68, 68, 0.02)');
+            } else if (varis.state === 'SUSPICIOUS') {
+                coneGrad.addColorStop(0, 'rgba(249, 115, 22, 0.36)');
+                coneGrad.addColorStop(1, 'rgba(249, 115, 22, 0.02)');
+            } else {
+                coneGrad.addColorStop(0, 'rgba(250, 204, 21, 0.26)');
+                coneGrad.addColorStop(1, 'rgba(250, 204, 21, 0.01)');
+            }
+            ctx.fillStyle = coneGrad;
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawStudentPlayer(x, y, angle, stepAnim, jacketColor = '#0284c7') {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+
+            ctx.fillStyle = 'rgba(0,0,0,0.45)';
+            ctx.beginPath();
+            ctx.arc(-2, 3, 17, 0, Math.PI * 2);
+            ctx.fill();
+
+            const swing = Math.sin(stepAnim) * 5;
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(swing, -7, 5, 0, Math.PI * 2);
+            ctx.arc(-swing, 7, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = jacketColor;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 13, 17, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#fed7aa';
+            ctx.beginPath();
+            ctx.arc(3, 0, 9.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(0, 0, 9.5, Math.PI * 0.55, Math.PI * 1.45);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawVarisWrestler(x, y, angle, stepAnim, state) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            if (state === 'CHASE' || state === 'SUSPICIOUS' || state === 'STUNNED') {
+                ctx.font = '900 18px "Chakra Petch", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = state === 'CHASE' ? '#ef4444' : (state === 'SUSPICIOUS' ? '#f59e0b' : '#38bdf8');
+                ctx.fillText(state === 'CHASE' ? '!' : (state === 'SUSPICIOUS' ? '?' : '💫'), 0, -30);
+            }
+
+            ctx.rotate(angle);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+            ctx.beginPath();
+            ctx.ellipse(-2, 4, 21, 28, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const legSwing = Math.sin(stepAnim) * 7;
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.ellipse(legSwing, -11, 8, 6, 0, 0, Math.PI * 2);
+            ctx.ellipse(-legSwing, 11, 8, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const armSwing = Math.sin(stepAnim) * 5;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.ellipse(4 - armSwing, -22, 10, 7, 0.25, 0, Math.PI * 2);
+            ctx.ellipse(4 + armSwing, 22, 10, 7, -0.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#fed7aa';
+            ctx.beginPath();
+            ctx.arc(12 - armSwing, -22, 5, 0, Math.PI * 2);
+            ctx.arc(12 + armSwing, 22, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Дутая чёрно-белая жилетка MANTO
+            ctx.fillStyle = '#090b10';
+            ctx.beginPath();
+            ctx.roundRect(-16, -21, 32, 42, 11);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.roundRect(-14, -19, 10, 38, 4);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.roundRect(7, -18, 7, 36, 3);
+            ctx.fill();
+
+            ctx.save();
+            ctx.translate(-9, 0);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = '#090b10';
+            ctx.font = '900 8px "Chakra Petch", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('MANTO', 0, 2.5);
+            ctx.restore();
+
+            ctx.save();
+            ctx.translate(10.5, 0);
+            ctx.rotate(Math.PI / 2);
+            ctx.fillStyle = '#090b10';
+            ctx.font = '900 6.5px "Chakra Petch", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('MANTO', 0, 2);
+            ctx.restore();
+
+            ctx.fillStyle = '#fed7aa';
+            ctx.beginPath();
+            ctx.arc(4, 0, 10.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#1e1b18';
+            ctx.beginPath();
+            ctx.arc(1, 0, 10.5, Math.PI * 0.45, Math.PI * 1.55);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * 10. ОБНОВЛЕНИЕ HUD И ОБРАБОТКА ВВОДА (ДЖОЙСТИК + КНОПКИ)
+         * ============================================================================
+         */
+        function updateHUD() {
+            const modeTitleMap = {
+                ESCAPE: 'ПОБЕГ С ПАРЫ',
+                CURFEW: 'КОМЕНДАНТСКИЙ ЧАС',
+                GRADEBOOKS: 'РЕЙД ЗА ЗАЧЁТКАМИ'
+            };
+            document.getElementById('hudModeBadge').textContent = modeTitleMap[selectedMode] || 'ПОБЕГ С ПАРЫ';
+
+            const mins = Math.floor(timeLeft / 60);
+            const secs = Math.floor(timeLeft % 60);
+            document.getElementById('hudTimer').textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            const objEl = document.getElementById('hudObjectiveText');
+            if (selectedMode === 'ESCAPE') {
+                const hackedCount = fuseBoxes.filter((f) => f.hacked).length;
+                objEl.textContent = isExitUnlocked()
+                    ? '🟢 БЕГИ К ВЫХОДУ (СЛЕВА)!'
+                    : `⚡ Щитки: ${hackedCount}/3 • 💳 Карта: ${hasKeycard ? 'Есть' : 'Нет'}`;
+            } else if (selectedMode === 'CURFEW') {
+                const wave = Math.floor(elapsedTime / 35) + 1;
+                objEl.textContent = `⏳ Выживи до утра • Волна агрессии: ${wave}`;
+            } else {
+                objEl.textContent = isExitUnlocked()
+                    ? '🟢 БЕГИ К ВЫХОДУ (СЛЕВА)!'
+                    : `📕 Зачётки: ${gradebooksCollected}/8 • 🔐 Сейф: ${safeCracked ? 'Открыт' : 'Закрыт'}`;
+            }
+
+            document.getElementById('hudStaminaBar').style.width = `${Math.round(player.stamina)}%`;
+
+            const stepEl = document.getElementById('hudStepModeText');
+            if (player.isHidden) {
+                stepEl.textContent = 'В УКРЫТИИ';
+                stepEl.className = 'text-amber-300 font-bold';
+            } else if (controls.sneak || controls.keys['ControlLeft'] || controls.keys['KeyC']) {
+                stepEl.textContent = '🤫 БЕСШУМНО';
+                stepEl.className = 'text-emerald-400 font-bold';
+            } else if (player.exhausted) {
+                stepEl.textContent = 'ОДЫШКА!';
+                stepEl.className = 'text-rose-400 font-bold';
+            } else {
+                stepEl.textContent = modifiers.creaky ? '⚠️ ПОЛ СКРИПИТ' : 'ОБЫЧНЫЙ ШАГ';
+                stepEl.className = modifiers.creaky ? 'text-amber-300' : 'text-slate-300';
+            }
+
+            // Побочные задания
+            const qGhost = document.getElementById('questGhostHud');
+            qGhost.textContent = quests.ghost ? '✅ Призрак (не замечен)' : '❌ Призрак (замечен!)';
+            qGhost.className = quests.ghost ? 'text-emerald-300 truncate' : 'text-rose-400 line-through truncate';
+
+            const qNoise = document.getElementById('questNoiseHud');
+            qNoise.textContent = `${quests.distractions >= 3 ? '✅' : '⬜'} Шум: ${Math.min(3, quests.distractions)} / 3 отвлеч.`;
+            qNoise.className = quests.distractions >= 3 ? 'text-emerald-300 truncate' : 'text-slate-300 truncate';
+
+            const qFriend = document.getElementById('questFriendHud');
+            qFriend.textContent = `${quests.friendRescued ? '✅' : '⬜'} Спасти Егора`;
+            qFriend.className = quests.friendRescued ? 'text-emerald-300 truncate' : 'text-slate-300 truncate';
+
+            // Контекстная кнопка действия
+            const actionBtn = document.getElementById('btnAction');
+            const inter = getNearbyInteractable();
+            if (inter) {
+                actionBtn.classList.remove('opacity-50');
+                document.getElementById('actionBtnIcon').textContent = inter.icon;
+                document.getElementById('actionBtnLabel').textContent = inter.label;
+            } else {
+                actionBtn.classList.add('opacity-50');
+                document.getElementById('actionBtnIcon').textContent = '🚪';
+                document.getElementById('actionBtnLabel').textContent = 'ДЕЙСТВИЕ';
+            }
+
+            const throwBtn = document.getElementById('btnThrow');
+            throwBtn.classList.toggle('opacity-50', player.throwables <= 0 || player.isHidden);
+            document.getElementById('throwCountBadge').textContent = `${player.throwables} шт [E]`;
+
+            // Индикатор Вариса
+            const alertIcon = document.getElementById('alertIcon');
+            const alertTitle = document.getElementById('alertTitle');
+            const alertPhrase = document.getElementById('alertPhrase');
+            const mobPhrase = document.getElementById('mobilePhraseText');
+
+            if (varis.state === 'CHASE') {
+                alertIcon.textContent = '🚨';
+                alertTitle.textContent = 'ВАРИС БЕЖИТ ЗА ТОБОЙ!';
+                alertTitle.className = 'font-display text-xs font-black uppercase text-rose-400';
+            } else if (varis.state === 'SUSPICIOUS') {
+                alertIcon.textContent = '❓';
+                alertTitle.textContent = 'ВАРИС ПРОВЕРЯЕТ ШУМ';
+                alertTitle.className = 'font-display text-xs font-black uppercase text-amber-300';
+            } else if (varis.state === 'STUNNED') {
+                alertIcon.textContent = '💫';
+                alertTitle.textContent = 'ВАРИС ОГЛУШЁН (3 СЕК)';
+                alertTitle.className = 'font-display text-xs font-black uppercase text-sky-300';
+            } else {
+                alertIcon.textContent = '👀';
+                alertTitle.textContent = 'ВАРИС ПАТРУЛИРУЕТ';
+                alertTitle.className = 'font-display text-xs font-black uppercase text-emerald-300';
+            }
+            alertPhrase.textContent = varis.shoutText;
+            mobPhrase.textContent = `Варис: ${varis.shoutText}`;
+        }
+
+        // Плавающий виртуальный джойстик
+        const joyZone = document.getElementById('joystickZone');
+        const joyBase = document.getElementById('joystickBase');
+        const joyKnob = document.getElementById('joystickKnob');
+        let activeJoyPointer = null;
+        let joyOriginX = 0;
+        let joyOriginY = 0;
+
+        function updateJoystickFromPoint(clientX, clientY) {
+            const maxR = 46;
+            let dx = clientX - joyOriginX;
+            let dy = clientY - joyOriginY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+                dx = (dx / dist) * maxR;
+                dy = (dy / dist) * maxR;
+            }
+            joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            controls.joyX = dx / maxR;
+            controls.joyY = dy / maxR;
+        }
+
+        joyZone.addEventListener('pointerdown', (e) => {
+            if (e.cancelable) e.preventDefault();
+            audio.init();
+            activeJoyPointer = e.pointerId;
+            joyZone.setPointerCapture(e.pointerId);
+
+            const rect = joyZone.getBoundingClientRect();
+            joyOriginX = e.clientX;
+            joyOriginY = e.clientY;
+            const offsetX = e.clientX - (rect.left + rect.width * 0.5);
+            const offsetY = e.clientY - (rect.top + rect.height * 0.5);
+            joyBase.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+            joyKnob.style.transform = 'translate(0px, 0px)';
+            controls.joyX = 0;
+            controls.joyY = 0;
+        }, { passive: false });
+
+        joyZone.addEventListener('pointermove', (e) => {
+            if (e.pointerId !== activeJoyPointer) return;
+            if (e.cancelable) e.preventDefault();
+            updateJoystickFromPoint(e.clientX, e.clientY);
+        }, { passive: false });
+
+        const resetJoystick = (e) => {
+            if (e.pointerId !== activeJoyPointer) return;
+            activeJoyPointer = null;
+            joyBase.style.transform = 'translate(0px, 0px)';
+            joyKnob.style.transform = 'translate(0px, 0px)';
+            controls.joyX = 0;
+            controls.joyY = 0;
+        };
+        joyZone.addEventListener('pointerup', resetJoystick);
+        joyZone.addEventListener('pointercancel', resetJoystick);
+
+        // Кнопки управления
+        const btnSprint = document.getElementById('btnSprint');
+        btnSprint.addEventListener('pointerdown', (e) => {
+            if (e.cancelable) e.preventDefault();
+            audio.init();
+            controls.sprint = true;
+            btnSprint.classList.add('active');
+        }, { passive: false });
+        const releaseSprint = () => {
+            controls.sprint = false;
+            btnSprint.classList.remove('active');
+        };
+        btnSprint.addEventListener('pointerup', releaseSprint);
+        btnSprint.addEventListener('pointercancel', releaseSprint);
+        btnSprint.addEventListener('pointerleave', releaseSprint);
+
+        const btnSneak = document.getElementById('btnSneak');
+        btnSneak.addEventListener('pointerdown', (e) => {
+            if (e.cancelable) e.preventDefault();
+            audio.init();
+            controls.sneak = !controls.sneak;
+            btnSneak.classList.toggle('active', controls.sneak);
+            btnSneak.classList.toggle('border-emerald-300', controls.sneak);
+            triggerHaptic('light');
+        }, { passive: false });
+
+        const btnAction = document.getElementById('btnAction');
+        btnAction.addEventListener('pointerdown', (e) => {
+            if (e.cancelable) e.preventDefault();
+            audio.init();
+            controls.actionHold = true;
+            btnAction.classList.add('active');
+            triggerInstantAction();
+        }, { passive: false });
+        const releaseAction = () => {
+            controls.actionHold = false;
+            btnAction.classList.remove('active');
+        };
+        btnAction.addEventListener('pointerup', releaseAction);
+        btnAction.addEventListener('pointercancel', releaseAction);
+        btnAction.addEventListener('pointerleave', releaseAction);
+
+        document.getElementById('btnThrow').addEventListener('pointerdown', (e) => {
+            if (e.cancelable) e.preventDefault();
+            audio.init();
+            throwDistractionItem();
+        }, { passive: false });
+
+        document.getElementById('btnEscapeGrapple').addEventListener('pointerdown', (e) => {
+            if (e.cancelable) e.preventDefault();
+            audio.init();
+            tapGrappleEscape();
+        }, { passive: false });
+
+        // Клавиатура ПК
+        window.addEventListener('keydown', (e) => {
+            controls.keys[e.code] = true;
+            if (e.repeat) return;
+            if (e.code === 'Space' || e.code === 'KeyF') {
+                if (gameState === 'PLAYING' || gameState === 'GRAPPLE') e.preventDefault();
+                if (gameState === 'GRAPPLE') tapGrappleEscape();
+                else triggerInstantAction();
+            } else if (e.code === 'KeyE') {
+                throwDistractionItem();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            controls.keys[e.code] = false;
+        });
+
+        // Выбор режима и усложнений в стартовом меню
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                selectedMode = btn.getAttribute('data-mode');
+                triggerHaptic('light');
+                document.querySelectorAll('.mode-btn').forEach((b) => {
+                    const active = b.getAttribute('data-mode') === selectedMode;
+                    b.className = active
+                        ? 'mode-btn p-3 rounded-xl border-2 border-amber-400 bg-amber-500/15 text-left cursor-pointer'
+                        : 'mode-btn p-3 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer';
+                });
+            });
+        });
+
+        function updateModifierBadges() {
+            const count = (modifiers.blackout ? 1 : 0) + (modifiers.creaky ? 1 : 0) + (modifiers.kms ? 1 : 0);
+            const rankBadge = document.getElementById('difficultyRankBadge');
+            if (count === 0) {
+                rankBadge.textContent = 'Ранг: Стандарт (x1.0)';
+                rankBadge.className = 'text-[10px] font-display font-black text-amber-300';
+            } else if (count === 1) {
+                rankBadge.textContent = 'Ранг: Хардкор (x1.5)';
+                rankBadge.className = 'text-[10px] font-display font-black text-orange-400';
+            } else if (count === 2) {
+                rankBadge.textContent = 'Ранг: Кошмар (x2.0)';
+                rankBadge.className = 'text-[10px] font-display font-black text-rose-400';
+            } else {
+                rankBadge.textContent = 'Ранг: ЛЕГЕНДА MANTO (x3.0)';
+                rankBadge.className = 'text-[10px] font-display font-black text-purple-400';
+            }
+        }
+
+        function bindModifierToggle(btnId, stateId, modKey) {
+            const btn = document.getElementById(btnId);
+            const stateEl = document.getElementById(stateId);
+            btn.addEventListener('click', () => {
+                modifiers[modKey] = !modifiers[modKey];
+                const active = modifiers[modKey];
+                triggerHaptic('light');
+                btn.className = active
+                    ? 'mod-toggle-btn p-2.5 rounded-xl border-2 border-rose-500 bg-rose-500/15 text-left cursor-pointer flex flex-col justify-between'
+                    : 'mod-toggle-btn p-2.5 rounded-xl border border-white/15 bg-slate-900 text-left cursor-pointer flex flex-col justify-between';
+                stateEl.textContent = active ? 'ВКЛ' : 'ВЫКЛ';
+                stateEl.className = active ? 'text-[10px] font-bold text-rose-400' : 'text-[10px] font-bold text-slate-500';
+                updateModifierBadges();
+            });
+        }
+
+        bindModifierToggle('modBlackoutBtn', 'modBlackoutState', 'blackout');
+        bindModifierToggle('modCreakyBtn', 'modCreakyState', 'creaky');
+        bindModifierToggle('modKmsBtn', 'modKmsState', 'kms');
+
+        document.getElementById('btnStartGame').addEventListener('click', startGameSession);
+        document.getElementById('btnRetryLevel').addEventListener('click', startGameSession);
+
+        const returnToMainMenu = () => {
+            gameState = 'MENU';
+            controls.sprint = false;
+            controls.sneak = false;
+            controls.actionHold = false;
+            controls.joyX = 0;
+            controls.joyY = 0;
+            showScreen('startMenu');
+        };
+
+        document.getElementById('btnMenuReturn').addEventListener('click', returnToMainMenu);
+        document.getElementById('btnEndMenu').addEventListener('click', returnToMainMenu);
+
+        document.getElementById('btnSound').addEventListener('click', () => {
+            audio.init();
+            audio.enabled = !audio.enabled;
+            document.getElementById('soundIcon').textContent = audio.enabled ? '🔊' : '🔇';
+        });
+
+        let lastTime = performance.now();
+        function mainLoop(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            if (gameState === 'PLAYING' || gameState === 'GRAPPLE') {
+                updateGame(dt);
+                drawScene();
+            }
+            requestAnimationFrame(mainLoop);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = () => {
+            buildNavigationGrid();
+            resizeCanvas();
+            showScreen('startMenu');
+            requestAnimationFrame(mainLoop);
+        };
+    </script>
+</body>
+</html>
